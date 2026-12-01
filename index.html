@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="violet">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Madinul Uloom Dars — Library Organizer &amp; Data Entry</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="dashboard-frame">
+    <div class="print-header">
+      <h2>Madinul Uloom Dars</h2>
+      <p>Library Catalog Register</p>
+    </div>
+
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar" aria-label="Library navigation">
+      <div class="sidebar-header-row">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+              <path d="M8 7h8" />
+              <path d="M8 11h6" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1>Madinul Uloom Dars</h1>
+            <p class="subtitle">Library Organizer</p>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm mobile-tools-btn" id="btn-mobile-tools" aria-expanded="false" aria-controls="sidebar-drawer">
+          Tools &amp; Theme
+        </button>
+      </div>
+
+      <div class="sidebar-label">Menu</div>
+      <nav class="main-nav" aria-label="Primary sections">
+        <button class="nav-tab active" data-tab="catalog" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+            <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+            <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+          </svg>
+          <span class="nav-text">Book Entry &amp; Catalog</span>
+          <span class="badge" id="nav-books-count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="checkup" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M9 11l3 3L22 4"></path>
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+          </svg>
+          <span class="nav-text">Books Checkup</span>
+          <span class="badge" id="nav-available-count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="circulation" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M17 3l4 4-4 4"></path>
+            <path d="M3 7h18"></path>
+            <path d="M7 21l-4-4 4-4"></path>
+            <path d="M21 17H3"></path>
+          </svg>
+          <span class="nav-text">Issue / Return</span>
+          <span class="badge" id="nav-loans-count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="members" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span class="nav-text">Members</span>
+          <span class="badge" id="nav-members-count">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-drawer" id="sidebar-drawer">
+        <div class="sidebar-label">Data &amp; Tools</div>
+        <div class="sidebar-tools">
+          <label class="side-tool file-btn" title="Import CSV or JSON backup">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <span>Import CSV / JSON</span>
+            <input type="file" id="import-file-input" accept=".csv,.json" hidden />
+          </label>
+          <button class="side-tool" id="btn-export-csv" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>Export CSV</span>
+          </button>
+          <button class="side-tool" id="btn-export-json" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            <span>Backup JSON</span>
+          </button>
+          <button class="side-tool" id="btn-seed-sample" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+            <span>Load Sample</span>
+          </button>
+          <button class="side-tool" id="btn-open-supabase" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M12 2L4 14h7l-1 8 10-12h-7l-1-8z"></path>
+            </svg>
+            <span>Supabase Cloud</span>
+          </button>
+        </div>
+
+        <div class="sidebar-footer">
+          <select id="theme-select" class="theme-select" aria-label="Choose color theme" title="Switch color theme">
+            <option value="violet">Theme: Violet Organizer</option>
+            <option value="midnight">Theme: Midnight Dark</option>
+            <option value="sapphire">Theme: Royal Sapphire</option>
+            <option value="burgundy">Theme: Burgundy Scholar</option>
+            <option value="emerald">Theme: Archival Emerald</option>
+          </select>
+          <div class="storage-line">
+            <span id="storage-status">Auto-saved</span>
+            <button type="button" class="link-danger" id="btn-clear-all">Reset</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="main-shell">
+      <!-- Top Search & Profile Bar -->
+      <header class="topbar">
+        <div class="search-box top-search">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input type="search" id="catalog-search" placeholder="Search books, authors, book numbers, publishers..." />
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary btn-pill" id="btn-scan-catalog" title="Scan book barcode to search (F2)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+              <line x1="7" y1="8" x2="7" y2="16"></line>
+              <line x1="12" y1="8" x2="12" y2="16"></line>
+              <line x1="17" y1="8" x2="17" y2="16"></line>
+            </svg>
+            <span>Scan Barcode</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-pill" id="btn-print-catalog" title="Print catalog ledger">Print</button>
+          <button type="button" class="cloud-pill" id="btn-cloud-status" title="Configure Supabase cloud database sync">
+            <span class="cloud-dot" id="cloud-dot"></span>
+            <span id="cloud-status-text">Local Only</span>
+          </button>
+          <div class="inst-pill" title="Madinul Uloom Dars Library">
+            <span class="inst-avatar">MU</span>
+            <span class="inst-name">Madinul Uloom Dars</span>
+          </div>
+        </div>
+      </header>
+
+      <!-- TAB 1: BOOK ENTRY & CATALOG DASHBOARD -->
+      <main id="tab-catalog" class="tab-panel active">
+        <div class="dashboard-grid">
+          <!-- Center Showcase & Catalog -->
+          <div class="center-column">
+            <!-- Hero Banner -->
+            <section class="hero-banner" aria-label="Library overview banner">
+              <div class="hero-content">
+                <span class="hero-kicker">MADINUL ULOOM DARS &middot; LIBRARY LEDGER</span>
+                <h2>Organize, Catalog &amp; Track Every Kitab</h2>
+                <p id="hero-summary-text">0 titles cataloged &middot; 0 available on shelf &middot; 21 members</p>
+                <div class="hero-actions">
+                  <button type="button" class="btn hero-btn" id="btn-focus-entry">+ New Book Entry</button>
+                  <button type="button" class="btn hero-btn-ghost" id="btn-open-checkup">Books Checkup</button>
+                </div>
+              </div>
+              <div class="hero-illustration" aria-hidden="true">
+                <svg width="128" height="106" viewBox="0 0 140 110" fill="none">
+                  <rect x="18" y="22" width="48" height="68" rx="6" fill="rgba(255,255,255,0.2)" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
+                  <rect x="74" y="22" width="48" height="68" rx="6" fill="rgba(255,255,255,0.28)" stroke="rgba(255,255,255,0.5)" stroke-width="2" />
+                  <path d="M66 28v62M74 28v62" stroke="rgba(255,255,255,0.65)" stroke-width="2" />
+                  <line x1="28" y1="38" x2="54" y2="38" stroke="#fff" stroke-width="3" stroke-linecap="round" />
+                  <line x1="28" y1="50" x2="50" y2="50" stroke="rgba(255,255,255,0.75)" stroke-width="2.5" stroke-linecap="round" />
+                  <line x1="28" y1="62" x2="46" y2="62" stroke="rgba(255,255,255,0.65)" stroke-width="2.5" stroke-linecap="round" />
+                  <line x1="84" y1="38" x2="112" y2="38" stroke="#fff" stroke-width="3" stroke-linecap="round" />
+                  <line x1="84" y1="50" x2="108" y2="50" stroke="rgba(255,255,255,0.75)" stroke-width="2.5" stroke-linecap="round" />
+                  <circle cx="114" cy="76" r="14" fill="#fbbf24" />
+                  <path d="M109 76l3.5 3.5L119 73" stroke="#1e1b4b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+            </section>
+
+            <!-- Summary Metric Cards -->
+            <section class="stats-strip" aria-label="Library summary metrics">
+              <div class="stat-card">
+                <div class="stat-icon icon-purple" aria-hidden="true">B</div>
+                <div>
+                  <span class="stat-label">Total Titles</span>
+                  <strong class="stat-value" id="stat-titles">0</strong>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon icon-blue" aria-hidden="true">C</div>
+                <div>
+                  <span class="stat-label">Total Copies</span>
+                  <strong class="stat-value" id="stat-copies">0</strong>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon icon-green" aria-hidden="true">A</div>
+                <div>
+                  <span class="stat-label">Available</span>
+                  <strong class="stat-value accent-green" id="stat-available">0</strong>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon icon-amber" aria-hidden="true">I</div>
+                <div>
+                  <span class="stat-label">Issued Out</span>
+                  <strong class="stat-value accent-amber" id="stat-issued">0</strong>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-icon icon-pink" aria-hidden="true">M</div>
+                <div>
+                  <span class="stat-label">Members</span>
+                  <strong class="stat-value" id="stat-members">0</strong>
+                </div>
+              </div>
+            </section>
+
+            <!-- Book Cover Showcase Strip -->
+            <section class="card showcase-card" aria-label="Shelf preview">
+              <div class="section-head">
+                <div>
+                  <h3>Popular &amp; Shelf Highlights</h3>
+                  <p class="card-hint">Click any book cover card to view details &amp; barcode label</p>
+                </div>
+                <span class="pill pill-neutral" id="showcase-count">0 books</span>
+              </div>
+              <div class="book-covers-strip" id="book-covers-strip"></div>
+            </section>
+
+            <!-- Top Authors Quick Filter -->
+            <section class="card authors-card" aria-label="Authors quick filter">
+              <div class="section-head">
+                <h3>Authors in Catalog</h3>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-author-filter" hidden>Show All</button>
+              </div>
+              <div class="authors-strip" id="authors-strip"></div>
+            </section>
+
+            <!-- Full Catalog Register Table -->
+            <section class="card table-card" aria-labelledby="catalog-heading">
+              <div class="card-header wrap-header">
+                <div>
+                  <h2 id="catalog-heading">Catalog Register</h2>
+                  <p class="card-hint" id="catalog-filter-summary">Showing all records</p>
+                </div>
+                <div class="toolbar">
+                  <select id="filter-category" aria-label="Filter by book section">
+                    <option value="">All Sections</option>
+                  </select>
+                  <select id="filter-letter-category" aria-label="Filter by category A to Y">
+                    <option value="">All Categories (A–Y)</option>
+                  </select>
+                  <select id="filter-availability" aria-label="Filter by availability">
+                    <option value="">All Statuses</option>
+                    <option value="available">Available</option>
+                    <option value="issued">All Issued Out</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table" id="catalog-table">
+                  <thead>
+                    <tr>
+                      <th data-sort="accessionNo" class="sortable">Book Number</th>
+                      <th data-sort="title" class="sortable">Book Name</th>
+                      <th data-sort="author" class="sortable">Author</th>
+                      <th data-sort="publisher" class="sortable">Publisher</th>
+                      <th data-sort="category" class="sortable">Book Section</th>
+                      <th data-sort="letterCategory" class="sortable">Category</th>
+                      <th>Status</th>
+                      <th class="actions-col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="catalog-tbody"></tbody>
+                </table>
+              </div>
+
+              <div class="empty-state" id="catalog-empty" hidden>
+                <p><strong>No books in catalog yet.</strong></p>
+                <p>Use the New Book Entry panel on the right, import a CSV/JSON file, or click <em>Load Sample</em>.</p>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Panel: New Book Entry & New Books List -->
+          <aside class="right-column" aria-labelledby="form-heading">
+            <div class="card entry-card">
+              <div class="card-header">
+                <div>
+                  <h2 id="form-heading">New Book Entry</h2>
+                  <p class="card-hint">Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save rapidly</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-book-form">Clear</button>
+              </div>
+
+              <form id="book-form" novalidate>
+                <input type="hidden" id="book-edit-id" value="" />
+
+                <div class="field">
+                  <label for="book-accession">Book Number <span class="req">*</span></label>
+                  <div class="input-with-action">
+                    <input type="text" id="book-accession" name="accessionNo" placeholder="LIB-0001" required autocomplete="off" />
+                    <button type="button" class="mini-btn" id="btn-gen-accession" title="Auto-generate next book number">Auto</button>
+                    <button type="button" class="mini-btn" id="btn-scan-bookno" title="Scan barcode into Book Number (F2)">Scan</button>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="book-title">Book Name <span class="req">*</span></label>
+                  <input type="text" id="book-title" name="title" placeholder="Enter book name" required />
+                </div>
+
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label for="book-category">Book Section <span class="req">*</span></label>
+                    <input type="text" id="book-category" name="category" list="category-suggestions" placeholder="e.g. Quran &amp; Tafsir" required />
+                    <datalist id="category-suggestions">
+                      <option value="Quran &amp; Tafsir"></option>
+                      <option value="Hadith &amp; Sunnah"></option>
+                      <option value="Fiqh &amp; Usul"></option>
+                      <option value="Aqeedah &amp; Tasawwuf"></option>
+                      <option value="Arabic Grammar &amp; Literature"></option>
+                      <option value="Seerah &amp; Islamic History"></option>
+                      <option value="Mantiq &amp; Philosophy"></option>
+                      <option value="Reference &amp; Dictionaries"></option>
+                      <option value="Literature &amp; Fiction"></option>
+                      <option value="History &amp; Biography"></option>
+                      <option value="Computer Science"></option>
+                      <option value="Mathematics"></option>
+                    </datalist>
+                  </div>
+                  <div class="field">
+                    <label for="book-letter-category">Category (A–Y)</label>
+                    <select id="book-letter-category" name="letterCategory">
+                      <option value="">-- Select A–Y --</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row two-col">
+                  <div class="field">
+                    <label for="book-author">Author <span class="req">*</span></label>
+                    <input type="text" id="book-author" name="author" placeholder="Enter author name" required />
+                  </div>
+                  <div class="field">
+                    <label for="book-publisher">Publisher</label>
+                    <input type="text" id="book-publisher" name="publisher" placeholder="Enter publisher" />
+                  </div>
+                </div>
+
+                <div class="form-error" id="book-form-error" role="alert" hidden></div>
+
+                <div class="form-footer">
+                  <label class="checkbox-inline">
+                    <input type="checkbox" id="rapid-entry-toggle" checked />
+                    <span>Keep cursor in Book Name for rapid entry</span>
+                  </label>
+                  <div class="btn-group">
+                    <button type="button" class="btn btn-ghost" id="btn-cancel-edit" hidden>Cancel Edit</button>
+                    <button type="submit" class="btn btn-primary" id="btn-save-book">Save Book Record</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <!-- Accent Promo / Quick Barcode Card -->
+            <div class="promo-card">
+              <h3>Fast Barcode Check-In</h3>
+              <p>Use a USB scanner or press <kbd>F2</kbd> to scan Book Numbers directly into the ledger or check shelf availability.</p>
+              <button type="button" class="btn promo-btn" id="btn-quick-scan-card">Launch Barcode Scanner</button>
+            </div>
+
+            <!-- Recently Added Books List -->
+            <div class="card recent-card">
+              <div class="section-head">
+                <h3>New Books</h3>
+                <span class="cell-sub">Latest entries</span>
+              </div>
+              <div class="recent-list" id="recent-books-list"></div>
+            </div>
+          </aside>
+        </div>
+      </main>
+
+      <!-- TAB 2: BOOKS AVAILABLE CHECKUP -->
+      <main id="tab-checkup" class="tab-panel">
+        <div class="checkup-stack">
+          <section class="card" aria-labelledby="checkup-sections-heading">
+            <div class="card-header wrap-header">
+              <div>
+                <h2 id="checkup-sections-heading">Books Available Checkup by Section</h2>
+                <p class="card-hint">Click any Book Section below to check available books, or scan barcodes to verify shelf stock</p>
+              </div>
+              <div class="toolbar">
+                <span class="pill pill-green" id="checkup-progress-badge">Verified: 0 / 0</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-checkup">Reset Verification</button>
+              </div>
+            </div>
+            <div class="sections-grid" id="checkup-sections-bar"></div>
+          </section>
+
+          <section class="card table-card" aria-labelledby="checkup-list-heading">
+            <div class="card-header wrap-header">
+              <div>
+                <h2 id="checkup-list-heading">Availability &amp; Shelf Checkup</h2>
+                <p class="card-hint" id="checkup-filter-summary">Showing all books</p>
+              </div>
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <input type="search" id="checkup-search" placeholder="Check by Book No., Name, Author, Publisher..." />
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-scan-checkup" title="Scan barcode to check &amp; verify book (F2)">Scan Checkup</button>
+                <select id="checkup-section-filter" aria-label="Filter checkup by section">
+                  <option value="">All Sections</option>
+                </select>
+                <select id="checkup-letter-filter" aria-label="Filter checkup by category A to Y">
+                  <option value="">All A–Y</option>
+                </select>
+                <select id="checkup-status-filter" aria-label="Filter checkup by availability">
+                  <option value="all">All Books</option>
+                  <option value="available">Available Only</option>
+                  <option value="issued">Issued Out Only</option>
+                  <option value="unverified">Unverified Only</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="checkup-table">
+                <thead>
+                  <tr>
+                    <th>Shelf Check</th>
+                    <th>Book Number</th>
+                    <th>Book Name</th>
+                    <th>Author</th>
+                    <th>Publisher</th>
+                    <th>Book Section</th>
+                    <th>Category</th>
+                    <th>Availability</th>
+                    <th class="actions-col">Quick Action</th>
+                  </tr>
+                </thead>
+                <tbody id="checkup-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="empty-state" id="checkup-empty" hidden>
+              <p><strong>No matching books found for this checkup filter.</strong></p>
+              <p>Add books in Book Entry &amp; Catalog or clear the search/section filters above.</p>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- TAB 3: CIRCULATION (ISSUE / RETURN) -->
+      <main id="tab-circulation" class="tab-panel">
+        <div class="workspace-grid">
+          <aside class="card entry-card">
+            <div class="card-header">
+              <div>
+                <h2>Issue Book</h2>
+                <p class="card-hint">Assign an available copy to a registered member</p>
+              </div>
+            </div>
+
+            <form id="loan-form" novalidate>
+              <div class="field scan-highlight">
+                <label for="loan-barcode-input">Quick Barcode Scan (Book or Member)</label>
+                <div class="input-with-action">
+                  <input type="text" id="loan-barcode-input" placeholder="Scan Book No. / Member ID + Enter" autocomplete="off" />
+                  <button type="button" class="mini-btn" id="btn-scan-loan" title="Open camera barcode scanner">Camera</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="loan-book">Select Book (Available) <span class="req">*</span></label>
+                <select id="loan-book" required>
+                  <option value="">-- Choose an available book --</option>
+                </select>
+              </div>
+
+              <div class="field">
+                <label for="loan-member">Select Member <span class="req">*</span></label>
+                <select id="loan-member" required>
+                  <option value="">-- Choose a member --</option>
+                </select>
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="loan-issue-date">Issue Date <span class="req">*</span></label>
+                  <input type="date" id="loan-issue-date" required />
+                </div>
+                <div class="field">
+                  <label for="loan-due-date">Due Date <span class="req">*</span></label>
+                  <input type="date" id="loan-due-date" required />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="loan-remarks">Remarks</label>
+                <input type="text" id="loan-remarks" placeholder="Optional checkout note" />
+              </div>
+
+              <div class="form-error" id="loan-form-error" role="alert" hidden></div>
+
+              <div class="form-footer right-align">
+                <button type="submit" class="btn btn-primary">Issue Book</button>
+              </div>
+            </form>
+          </aside>
+
+          <section class="card table-card">
+            <div class="card-header wrap-header">
+              <div>
+                <h2>Circulation Ledger</h2>
+                <p class="card-hint">Track issued books, due dates, and returns</p>
+              </div>
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <input type="search" id="loan-search" placeholder="Search book or member..." />
+                </div>
+                <select id="filter-loan-status" aria-label="Filter circulation status">
+                  <option value="active">Active Loans</option>
+                  <option value="overdue">Overdue Only</option>
+                  <option value="returned">Returned History</option>
+                  <option value="all">All Records</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Book Number &amp; Name</th>
+                    <th>Member</th>
+                    <th>Issue Date</th>
+                    <th>Due Date</th>
+                    <th>Status</th>
+                    <th class="actions-col">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="loans-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="empty-state" id="loans-empty" hidden>
+              <p><strong>No circulation records match this view.</strong></p>
+              <p>Add books and members first, then issue a book using the panel on the left.</p>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- TAB 4: MEMBERS ENTRY -->
+      <main id="tab-members" class="tab-panel">
+        <div class="workspace-grid">
+          <aside class="card entry-card">
+            <div class="card-header">
+              <div>
+                <h2 id="member-form-heading">Register Member</h2>
+                <p class="card-hint">Students, faculty, or public cardholders</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-member-form">Clear</button>
+            </div>
+
+            <form id="member-form" novalidate>
+              <input type="hidden" id="member-edit-id" value="" />
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="member-code">Member ID <span class="req">*</span></label>
+                  <div class="input-with-action">
+                    <input type="text" id="member-code" placeholder="MEM-001" required />
+                    <button type="button" class="mini-btn" id="btn-gen-member-code">Auto</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="member-type">Type</label>
+                  <select id="member-type">
+                    <option value="Student">Student</option>
+                    <option value="Faculty">Faculty</option>
+                    <option value="Staff">Staff</option>
+                    <option value="Public">Public</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="member-name">Full Name <span class="req">*</span></label>
+                <input type="text" id="member-name" placeholder="Enter member name" required />
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="member-phone">Phone</label>
+                  <input type="tel" id="member-phone" placeholder="+91 98765 43210" />
+                </div>
+                <div class="field">
+                  <label for="member-email">Email</label>
+                  <input type="email" id="member-email" placeholder="member@example.edu" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="member-department">Department / Address</label>
+                <input type="text" id="member-department" placeholder="Madinul Uloom Dars" />
+              </div>
+
+              <div class="form-error" id="member-form-error" role="alert" hidden></div>
+
+              <div class="form-footer right-align">
+                <button type="button" class="btn btn-ghost" id="btn-cancel-member-edit" hidden>Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-save-member">Save Member</button>
+              </div>
+            </form>
+          </aside>
+
+          <section class="card table-card">
+            <div class="card-header wrap-header">
+              <div>
+                <h2>Member Directory</h2>
+                <p class="card-hint">Active borrowers &amp; library cards</p>
+              </div>
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                  </svg>
+                  <input type="search" id="member-search" placeholder="Search name, ID, phone, department..." />
+                </div>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Member ID</th>
+                    <th>Name &amp; Type</th>
+                    <th>Contact</th>
+                    <th>Department / Address</th>
+                    <th class="num">Active Loans</th>
+                    <th class="actions-col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="members-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="empty-state" id="members-empty" hidden>
+              <p><strong>No members registered yet.</strong></p>
+              <p>Use the form on the left to add library members.</p>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Book Detail Modal -->
+  <dialog id="book-detail-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-book-title">Book Details</h3>
+        <button type="button" class="icon-btn" id="btn-close-modal" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="modal-book-body" class="modal-body"></div>
+      <div class="barcode-preview-wrap" id="modal-barcode-box"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" id="btn-modal-print-label">Print Barcode Label</button>
+        <button type="button" class="btn btn-secondary" id="btn-modal-duplicate">Duplicate as New Entry</button>
+        <button type="button" class="btn btn-primary" id="btn-modal-edit">Edit Record</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Barcode Scanner Modal -->
+  <dialog id="scanner-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3 id="scanner-modal-title">Barcode Scanner</h3>
+          <p class="card-hint" id="scanner-modal-subtitle">Point camera at barcode, or use a USB scanner</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-scanner" aria-label="Close scanner">&times;</button>
+      </div>
+      <div class="modal-body scanner-body">
+        <div class="scanner-controls">
+          <select id="scanner-camera-select" aria-label="Select camera" hidden></select>
+          <span class="pill pill-neutral" id="scanner-status">Initializing camera...</span>
+        </div>
+
+        <div class="scanner-viewport" id="scanner-viewport">
+          <video id="scanner-video" autoplay playsinline muted></video>
+          <div class="scanner-reticle" aria-hidden="true">
+            <div class="scanner-laser"></div>
+          </div>
+        </div>
+
+        <div class="scanner-fallback" id="scanner-fallback" hidden>
+          <p id="scanner-fallback-msg"></p>
+        </div>
+
+        <form id="scanner-manual-form" class="scanner-manual-form">
+          <label for="scanner-manual-input">USB Scanner / Manual Barcode Entry</label>
+          <div class="input-with-action">
+            <input type="text" id="scanner-manual-input" placeholder="Scan with USB scanner or type code &amp; press Enter..." autocomplete="off" />
+            <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Supabase Cloud Sync Modal -->
+  <dialog id="supabase-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h3>Connect to Supabase</h3>
+          <p class="card-hint">Sync books, members &amp; circulation with your Supabase PostgreSQL project</p>
+        </div>
+        <button type="button" class="icon-btn" id="btn-close-supabase" aria-label="Close Supabase settings">&times;</button>
+      </div>
+
+      <form id="supabase-form" class="modal-body" novalidate>
+        <div class="sb-status-row">
+          <span class="pill pill-neutral" id="sb-modal-status">Not Connected (Local Storage)</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sb-pull" hidden>Pull Latest</button>
+        </div>
+
+        <div class="field">
+          <label for="sb-url">Supabase Project URL <span class="req">*</span></label>
+          <input type="text" id="sb-url" placeholder="https://your-project-id.supabase.co" autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="sb-key">Supabase Anon / Publishable Key <span class="req">*</span></label>
+          <div class="input-with-action">
+            <input type="password" id="sb-key" placeholder="eyJhbGciOi... or sb_publishable_..." autocomplete="off" />
+            <button type="button" class="mini-btn" id="btn-sb-toggle-key">Show</button>
+          </div>
+        </div>
+
+        <div class="form-error" id="sb-form-error" role="alert" hidden></div>
+
+        <div class="sb-actions-grid">
+          <button type="submit" class="btn btn-primary" id="btn-sb-connect">Connect &amp; Sync</button>
+          <button type="button" class="btn btn-secondary" id="btn-sb-push">Push Local Data &rarr; Supabase</button>
+          <button type="button" class="btn btn-ghost" id="btn-sb-disconnect" hidden>Disconnect</button>
+        </div>
+
+        <details class="sb-sql-details">
+          <summary>First-time setup? Run this SQL once in Supabase SQL Editor</summary>
+          <div class="sb-sql-toolbar">
+            <span>Creates <code>library_books</code>, <code>library_members</code>, <code>library_loans</code></span>
+            <button type="button" class="mini-btn" id="btn-sb-copy-sql">Copy SQL</button>
+          </div>
+          <pre class="sb-sql-pre" id="sb-sql-preview"></pre>
+        </details>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
