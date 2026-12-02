@@ -1680,6 +1680,61 @@ textarea:focus {
   background: rgba(34, 197, 94, 0.06);
 }
 
+/* Analytics Section */
+.analytics-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.analytics-kpis {
+  grid-template-columns: repeat(4, minmax(140px, 1fr));
+}
+
+.analytics-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.progress-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 118px;
+}
+
+.progress-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--pill-neutral-bg);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width 0.25s ease;
+}
+
+.progress-fill.high {
+  background: var(--green);
+}
+
+.progress-fill.low {
+  background: var(--amber);
+}
+
+.data-table tfoot td {
+  font-weight: 700;
+  background: var(--surface-muted);
+  border-top: 2px solid var(--border-strong);
+  border-bottom: none;
+}
+
 /* Responsive */
 @media (max-width: 1240px) {
   .dashboard-grid {
@@ -1691,6 +1746,9 @@ textarea:focus {
   }
   .stats-strip {
     grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+  .analytics-split {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1788,7 +1846,7 @@ textarea:focus {
     border-top: 1px solid var(--border);
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 4px;
     box-shadow: 0 -6px 20px rgba(31, 27, 56, 0.08);
   }

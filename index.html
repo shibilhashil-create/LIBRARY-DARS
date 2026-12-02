@@ -77,6 +77,16 @@
           <span class="nav-text">Members</span>
           <span class="badge" id="nav-members-count">0</span>
         </button>
+
+        <button class="nav-tab" data-tab="analytics" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <line x1="18" y1="20" x2="18" y2="10"></line>
+            <line x1="12" y1="20" x2="12" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="14"></line>
+          </svg>
+          <span class="nav-text">Analytics</span>
+          <span class="badge" id="nav-analytics-rate">0%</span>
+        </button>
       </nav>
 
       <div class="sidebar-drawer" id="sidebar-drawer">
@@ -130,7 +140,7 @@
             <option value="emerald">Theme: Archival Emerald</option>
           </select>
           <div class="storage-line">
-            <span id="storage-status">Auto-saved</span>
+            <span id="storage-status">Supabase Only</span>
             <button type="button" class="link-danger" id="btn-clear-all">Reset</button>
           </div>
         </div>
@@ -163,9 +173,9 @@
             <span>Scan Barcode</span>
           </button>
           <button type="button" class="btn btn-ghost btn-pill" id="btn-print-catalog" title="Print catalog ledger">Print</button>
-          <button type="button" class="cloud-pill" id="btn-cloud-status" title="Configure Supabase cloud database sync">
+          <button type="button" class="cloud-pill" id="btn-cloud-status" title="Supabase cloud database settings">
             <span class="cloud-dot" id="cloud-dot"></span>
-            <span id="cloud-status-text">Local Only</span>
+            <span id="cloud-status-text">Supabase Live</span>
           </button>
           <div class="inst-pill" title="Madinul Uloom Dars Library">
             <span class="inst-avatar">MU</span>
@@ -188,6 +198,7 @@
                 <div class="hero-actions">
                   <button type="button" class="btn hero-btn" id="btn-focus-entry">+ New Book Entry</button>
                   <button type="button" class="btn hero-btn-ghost" id="btn-open-checkup">Books Checkup</button>
+                  <button type="button" class="btn hero-btn-ghost" id="btn-open-analytics">Analytics</button>
                 </div>
               </div>
               <div class="hero-illustration" aria-hidden="true">
@@ -274,11 +285,11 @@
                   <p class="card-hint" id="catalog-filter-summary">Showing all records</p>
                 </div>
                 <div class="toolbar">
-                  <select id="filter-category" aria-label="Filter by book section">
-                    <option value="">All Sections</option>
+                  <select id="filter-letter-category" aria-label="Filter by section code">
+                    <option value="">All Sections (A–Y)</option>
                   </select>
-                  <select id="filter-letter-category" aria-label="Filter by category A to Y">
-                    <option value="">All Categories (A–Y)</option>
+                  <select id="filter-category" aria-label="Filter by section name">
+                    <option value="">All Section Names</option>
                   </select>
                   <select id="filter-availability" aria-label="Filter by availability">
                     <option value="">All Statuses</option>
@@ -296,8 +307,8 @@
                       <th data-sort="title" class="sortable">Book Name</th>
                       <th data-sort="author" class="sortable">Author</th>
                       <th data-sort="publisher" class="sortable">Publisher</th>
-                      <th data-sort="category" class="sortable">Book Section</th>
-                      <th data-sort="letterCategory" class="sortable">Category</th>
+                      <th data-sort="letterCategory" class="sortable">Section</th>
+                      <th data-sort="category" class="sortable">Section Name</th>
                       <th>Status</th>
                       <th class="actions-col">Actions</th>
                     </tr>
@@ -343,28 +354,15 @@
 
                 <div class="form-row two-col">
                   <div class="field">
-                    <label for="book-category">Book Section <span class="req">*</span></label>
-                    <input type="text" id="book-category" name="category" list="category-suggestions" placeholder="e.g. Quran &amp; Tafsir" required />
-                    <datalist id="category-suggestions">
-                      <option value="Quran &amp; Tafsir"></option>
-                      <option value="Hadith &amp; Sunnah"></option>
-                      <option value="Fiqh &amp; Usul"></option>
-                      <option value="Aqeedah &amp; Tasawwuf"></option>
-                      <option value="Arabic Grammar &amp; Literature"></option>
-                      <option value="Seerah &amp; Islamic History"></option>
-                      <option value="Mantiq &amp; Philosophy"></option>
-                      <option value="Reference &amp; Dictionaries"></option>
-                      <option value="Literature &amp; Fiction"></option>
-                      <option value="History &amp; Biography"></option>
-                      <option value="Computer Science"></option>
-                      <option value="Mathematics"></option>
-                    </datalist>
+                    <label for="book-letter-category">Section</label>
+                    <select id="book-letter-category" name="letterCategory">
+                      <option value="">-- Select Section --</option>
+                    </select>
                   </div>
                   <div class="field">
-                    <label for="book-letter-category">Category (A–Y)</label>
-                    <select id="book-letter-category" name="letterCategory">
-                      <option value="">-- Select A–Y --</option>
-                    </select>
+                    <label for="book-category">Section Name <span class="req">*</span></label>
+                    <input type="text" id="book-category" name="category" list="category-suggestions" placeholder="Auto-filled or type..." required />
+                    <datalist id="category-suggestions"></datalist>
                   </div>
                 </div>
 
@@ -445,11 +443,11 @@
                   <input type="search" id="checkup-search" placeholder="Check by Book No., Name, Author, Publisher..." />
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-scan-checkup" title="Scan barcode to check &amp; verify book (F2)">Scan Checkup</button>
-                <select id="checkup-section-filter" aria-label="Filter checkup by section">
-                  <option value="">All Sections</option>
+                <select id="checkup-letter-filter" aria-label="Filter checkup by section code">
+                  <option value="">All Sections (A–Y)</option>
                 </select>
-                <select id="checkup-letter-filter" aria-label="Filter checkup by category A to Y">
-                  <option value="">All A–Y</option>
+                <select id="checkup-section-filter" aria-label="Filter checkup by section name">
+                  <option value="">All Section Names</option>
                 </select>
                 <select id="checkup-status-filter" aria-label="Filter checkup by availability">
                   <option value="all">All Books</option>
@@ -469,8 +467,8 @@
                     <th>Book Name</th>
                     <th>Author</th>
                     <th>Publisher</th>
-                    <th>Book Section</th>
-                    <th>Category</th>
+                    <th>Section</th>
+                    <th>Section Name</th>
                     <th>Availability</th>
                     <th class="actions-col">Quick Action</th>
                   </tr>
@@ -696,6 +694,134 @@
           </section>
         </div>
       </main>
+
+      <!-- TAB 5: ANALYTICS TABLE -->
+      <main id="tab-analytics" class="tab-panel">
+        <div class="analytics-stack">
+          <section class="stats-strip analytics-kpis" aria-label="Library analytics summary">
+            <div class="stat-card">
+              <div class="stat-icon icon-green" aria-hidden="true">%</div>
+              <div>
+                <span class="stat-label">Shelf Availability</span>
+                <strong class="stat-value accent-green" id="an-avail-rate">0%</strong>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon icon-purple" aria-hidden="true">L</div>
+              <div>
+                <span class="stat-label">Total Borrows</span>
+                <strong class="stat-value" id="an-total-loans">0</strong>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon icon-amber" aria-hidden="true">!</div>
+              <div>
+                <span class="stat-label">Overdue Books</span>
+                <strong class="stat-value accent-amber" id="an-overdue-loans">0</strong>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-icon icon-blue" aria-hidden="true">V</div>
+              <div>
+                <span class="stat-label">Checkup Verified</span>
+                <strong class="stat-value" id="an-checkup-rate">0%</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="card table-card" aria-labelledby="an-sections-heading">
+            <div class="card-header wrap-header">
+              <div>
+                <h2 id="an-sections-heading">Section-Wise Library Analytics Table</h2>
+                <p class="card-hint">Stock breakdown, availability rate, shelf checkup progress, and circulation per Book Section</p>
+              </div>
+              <div class="toolbar">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-export-analytics-csv">Export Analytics CSV</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="analytics-sections-table">
+                <thead>
+                  <tr>
+                    <th>Section Name</th>
+                    <th class="num">Titles</th>
+                    <th class="num">Copies</th>
+                    <th class="num">Available</th>
+                    <th class="num">Issued</th>
+                    <th>Availability %</th>
+                    <th class="num">Verified</th>
+                    <th class="num">Total Borrows</th>
+                  </tr>
+                </thead>
+                <tbody id="analytics-sections-tbody"></tbody>
+                <tfoot id="analytics-sections-tfoot"></tfoot>
+              </table>
+            </div>
+
+            <div class="empty-state" id="analytics-sections-empty" hidden>
+              <p><strong>No book data to analyze yet.</strong></p>
+              <p>Add books in Book Entry &amp; Catalog to see section analytics.</p>
+            </div>
+          </section>
+
+          <div class="analytics-split">
+            <section class="card table-card" aria-labelledby="an-letters-heading">
+              <div class="card-header wrap-header">
+                <div>
+                  <h2 id="an-letters-heading">Section (A–Y) Analytics</h2>
+                  <p class="card-hint">Rack/section stock distribution</p>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Section</th>
+                      <th class="num">Titles</th>
+                      <th class="num">Available</th>
+                      <th class="num">Issued</th>
+                      <th>Availability</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analytics-letters-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="card table-card" aria-labelledby="an-members-heading">
+              <div class="card-header wrap-header">
+                <div>
+                  <h2 id="an-members-heading">Member Borrowing Analytics</h2>
+                  <p class="card-hint">Active, returned &amp; overdue activity</p>
+                </div>
+                <div class="toolbar">
+                  <select id="analytics-member-filter" aria-label="Filter member analytics">
+                    <option value="all">All Members</option>
+                    <option value="active_or_past">With Borrows Only</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Member</th>
+                      <th class="num">Active</th>
+                      <th class="num">Returned</th>
+                      <th class="num">Total</th>
+                      <th class="num">Overdue</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analytics-members-tbody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
     </div>
   </div>
 
@@ -762,16 +888,16 @@
     <div class="modal-content">
       <div class="modal-header">
         <div>
-          <h3>Connect to Supabase</h3>
-          <p class="card-hint">Sync books, members &amp; circulation with your Supabase PostgreSQL project</p>
+          <h3>Supabase Database</h3>
+          <p class="card-hint">All books, members &amp; loans are stored directly in Supabase (no local storage)</p>
         </div>
         <button type="button" class="icon-btn" id="btn-close-supabase" aria-label="Close Supabase settings">&times;</button>
       </div>
 
       <form id="supabase-form" class="modal-body" novalidate>
         <div class="sb-status-row">
-          <span class="pill pill-neutral" id="sb-modal-status">Not Connected (Local Storage)</span>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-sb-pull" hidden>Pull Latest</button>
+          <span class="pill pill-neutral" id="sb-modal-status">Connecting to Supabase...</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-sb-pull">Refresh Data</button>
         </div>
 
         <div class="field">
@@ -790,9 +916,7 @@
         <div class="form-error" id="sb-form-error" role="alert" hidden></div>
 
         <div class="sb-actions-grid">
-          <button type="submit" class="btn btn-primary" id="btn-sb-connect">Connect &amp; Sync</button>
-          <button type="button" class="btn btn-secondary" id="btn-sb-push">Push Local Data &rarr; Supabase</button>
-          <button type="button" class="btn btn-ghost" id="btn-sb-disconnect" hidden>Disconnect</button>
+          <button type="submit" class="btn btn-primary" id="btn-sb-connect">Save &amp; Connect</button>
         </div>
 
         <details class="sb-sql-details">

@@ -108,77 +108,24 @@
     "SHAHEEM",
   ];
 
-  // ---------- Persistence ----------
+  // ---------- Persistence (Supabase Only — No Local Data Store) ----------
   function saveState() {
-    const payload = {
-      books: state.books,
-      members: state.members,
-      loans: state.loans,
-      verifiedBookIds: state.verifiedBookIds,
-      darsMembersSeeded: Boolean(state.darsMembersSeeded),
-      updatedAt: new Date().toISOString(),
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     const status = $("storage-status");
     if (status) {
-      status.textContent = `Saved at ${new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      })}`;
+      status.textContent = "Supabase Only";
     }
-  }
-
-  function seedDarsMembers({ replaceSamplePlaceholders = false } = {}) {
-    if (replaceSamplePlaceholders) {
-      const sampleNames = new Set(["aarav mehta", "dr. priya nair"]);
-      state.members = state.members.filter((m) => {
-        const isPlaceholder = sampleNames.has(String(m.name || "").trim().toLowerCase());
-        if (!isPlaceholder) return true;
-        const hasLoans = state.loans.some((l) => l.memberId === m.id);
-        return hasLoans;
-      });
-    }
-
-    const existingNames = new Set(
-      state.members.map((m) => String(m.name || "").trim().toUpperCase())
-    );
-    for (const rawName of DARS_DEFAULT_MEMBERS) {
-      const name = rawName.trim();
-      if (existingNames.has(name.toUpperCase())) continue;
-      state.members.push({
-        id: uid("mem"),
-        memberCode: nextCode(state.members, "memberCode", "MEM", 3),
-        type: "Student",
-        name,
-        phone: "",
-        email: "",
-        department: "Madinul Uloom Dars",
-        createdAt: new Date().toISOString(),
-      });
-      existingNames.add(name.toUpperCase());
-    }
-    state.darsMembersSeeded = true;
   }
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.books)) state.books = parsed.books;
-        if (Array.isArray(parsed.members)) state.members = parsed.members;
-        if (Array.isArray(parsed.loans)) state.loans = parsed.loans;
-        if (Array.isArray(parsed.verifiedBookIds)) state.verifiedBookIds = parsed.verifiedBookIds;
-        state.darsMembersSeeded = Boolean(parsed.darsMembersSeeded);
-      }
-    } catch (err) {
-      console.error("Failed to read saved library data:", err);
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (_) {
+      // Ignore storage cleanup errors
     }
-
-    if (!state.darsMembersSeeded) {
-      seedDarsMembers({ replaceSamplePlaceholders: true });
-      saveState();
-    }
+    state.books = [];
+    state.members = [];
+    state.loans = [];
+    state.verifiedBookIds = [];
   }
 
   // ---------- Derived Helpers ----------
@@ -233,6 +180,9 @@
     $("nav-available-count").textContent = availableCopies;
     $("nav-loans-count").textContent = activeLoans;
     $("nav-members-count").textContent = totalMembers;
+    const availPct = totalCopies > 0 ? Math.round((availableCopies / totalCopies) * 100) : 0;
+    const rateEl = $("nav-analytics-rate");
+    if (rateEl) rateEl.textContent = `${availPct}%`;
 
     const heroSummary = $("hero-summary-text");
     if (heroSummary) {
@@ -258,37 +208,85 @@
     }
   }
 
+  const DARS_SECTIONS = [
+    { code: "A", name: "ചരിത്ര പഠനം" },
+    { code: "B", name: "പഠനം" },
+    { code: "C", name: "ആദർശ പഠനം" },
+    { code: "D", name: "മത പഠനം" },
+    { code: "E", name: "പ്രാസ്ഥാനികം" },
+    { code: "F", name: "മനഃ ശാസ്ത്രം" },
+    { code: "G", name: "പാരഗ്" },
+    { code: "H", name: "കഥ, നോവൽ, കവിത" },
+    { code: "I", name: "കർമ്മ ശാസ്ത്രം, ഫതാവാ" },
+    { code: "J", name: "ഉപന്യാസം, പ്രസംഗം, പ്രബന്ധം" },
+    { code: "K", name: "ബാല സാഹിത്യം" },
+    { code: "L", name: "ഇംഗ്ലീഷ്" },
+    { code: "M", name: "റഫറൻസ്" },
+    { code: "N", name: "ഖുർആൻ ഹദീസ് പഠനം" },
+    { code: "O", name: "ആത്മകഥ" },
+    { code: "P", name: "ബൈത്തുകൾ, ഗാനം" },
+    { code: "Q", name: "ടെക്നോളജി" },
+    { code: "R", name: "ഭാഷാ പഠനം" },
+    { code: "S", name: "ഹാസ്യം" },
+    { code: "T", name: "യാത്രാ വിവരണം" },
+    { code: "U", name: "ശാസ്ത്രം" },
+    { code: "V", name: "സാമ്പത്തികം" },
+    { code: "W", name: "ബോധന രീതി" },
+    { code: "X", name: "രാഷ്ട്രീയം" },
+  ];
+
+  const SECTION_NAME_BY_CODE = Object.fromEntries(DARS_SECTIONS.map((s) => [s.code, s.name]));
+  const SECTION_CODE_BY_NAME = Object.fromEntries(DARS_SECTIONS.map((s) => [s.name.toLowerCase(), s.code]));
   const LETTER_CATEGORIES = Array.from({ length: 25 }, (_, i) => String.fromCharCode(65 + i)); // A to Y
 
   function populateLetterCategorySelects() {
     const formSelect = $("book-letter-category");
     if (formSelect && formSelect.options.length <= 1) {
       formSelect.innerHTML =
-        `<option value="">-- Select A–Y --</option>` +
-        LETTER_CATEGORIES.map((c) => `<option value="${c}">${c}</option>`).join("");
+        `<option value="">-- Select Section --</option>` +
+        LETTER_CATEGORIES.map((c) => {
+          const sName = SECTION_NAME_BY_CODE[c];
+          return `<option value="${c}">${sName ? `${c} — ${escapeHtml(sName)}` : c}</option>`;
+        }).join("");
+    }
+    const datalist = $("category-suggestions");
+    if (datalist) {
+      datalist.innerHTML = DARS_SECTIONS
+        .map((s) => `<option value="${escapeHtml(s.name)}"></option>`)
+        .join("");
     }
     const catalogFilter = $("filter-letter-category");
     if (catalogFilter && catalogFilter.options.length <= 1) {
       catalogFilter.innerHTML =
-        `<option value="">All Categories (A–Y)</option>` +
-        LETTER_CATEGORIES.map((c) => `<option value="${c}">Category ${c}</option>`).join("");
+        `<option value="">All Sections (A–Y)</option>` +
+        LETTER_CATEGORIES.map((c) => {
+          const sName = SECTION_NAME_BY_CODE[c];
+          return `<option value="${c}">${sName ? `${c} — ${escapeHtml(sName)}` : `Section ${c}`}</option>`;
+        }).join("");
     }
     const checkupFilter = $("checkup-letter-filter");
     if (checkupFilter && checkupFilter.options.length <= 1) {
       checkupFilter.innerHTML =
-        `<option value="">All A–Y</option>` +
-        LETTER_CATEGORIES.map((c) => `<option value="${c}">Category ${c}</option>`).join("");
+        `<option value="">All Sections (A–Y)</option>` +
+        LETTER_CATEGORIES.map((c) => {
+          const sName = SECTION_NAME_BY_CODE[c];
+          return `<option value="${c}">${sName ? `${c} — ${escapeHtml(sName)}` : `Section ${c}`}</option>`;
+        }).join("");
     }
   }
 
   function startEditBook(bookId) {
     const book = state.books.find((b) => b.id === bookId);
     if (!book) return;
+    const rawCat = String(book.category || "").trim();
+    const inferredCode = book.letterCategory || (SECTION_NAME_BY_CODE[rawCat.toUpperCase()] ? rawCat.toUpperCase() : "");
+    const resolvedName = SECTION_NAME_BY_CODE[rawCat.toUpperCase()] || rawCat;
+
     $("book-edit-id").value = book.id;
     $("book-accession").value = book.accessionNo || "";
     $("book-title").value = book.title || "";
-    $("book-category").value = book.category || "";
-    $("book-letter-category").value = book.letterCategory || "";
+    $("book-letter-category").value = inferredCode;
+    $("book-category").value = resolvedName;
     $("book-author").value = book.author || "";
     $("book-publisher").value = book.publisher || "";
 
@@ -313,7 +311,7 @@
     showToast("Loaded fields as a new entry with next Book Number.");
   }
 
-  function handleBookSubmit(e) {
+  async function handleBookSubmit(e) {
     e.preventDefault();
     const errBox = $("book-form-error");
     const editId = $("book-edit-id").value.trim();
@@ -336,7 +334,7 @@
       return;
     }
     if (!category) {
-      showError(errBox, "Book Section is required.");
+      showError(errBox, "Section Name is required.");
       $("book-category").focus();
       return;
     }
@@ -355,51 +353,65 @@
       return;
     }
 
-    if (editId) {
-      const idx = state.books.findIndex((b) => b.id === editId);
-      if (idx !== -1) {
-        state.books[idx] = {
-          ...state.books[idx],
-          accessionNo,
-          title,
-          category,
-          letterCategory,
-          author,
-          publisher,
-          copies: Math.max(1, Number(state.books[idx].copies) || 1),
-          updatedAt: new Date().toISOString(),
-        };
-        saveState();
-        renderAll();
-        resetBookForm({ keepRapidFocus: false });
-        showToast(`Updated "${title}"`);
-        syncBookUpsert(state.books[idx]);
+    const saveBtn = $("btn-save-book");
+    const prevBtnText = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+    showError(errBox, "");
+
+    try {
+      if (editId) {
+        const idx = state.books.findIndex((b) => b.id === editId);
+        if (idx !== -1) {
+          const updatedBook = {
+            ...state.books[idx],
+            accessionNo,
+            title,
+            category,
+            letterCategory,
+            author,
+            publisher,
+            copies: Math.max(1, Number(state.books[idx].copies) || 1),
+            updatedAt: new Date().toISOString(),
+          };
+          await sbUpsertBook(updatedBook);
+          state.books[idx] = updatedBook;
+          saveState();
+          renderAll();
+          resetBookForm({ keepRapidFocus: false });
+          showToast(`Updated "${title}" in Supabase`);
+        }
+        return;
       }
-      return;
+
+      const newBook = {
+        id: uid("bk"),
+        accessionNo,
+        title,
+        category,
+        letterCategory,
+        author,
+        publisher,
+        copies: 1,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      await sbUpsertBook(newBook);
+      state.books.unshift(newBook);
+      saveState();
+      renderAll();
+      resetBookForm({ keepRapidFocus: true });
+      showToast(`Saved "${title}" (${accessionNo}) to Supabase`);
+    } catch (err) {
+      showError(errBox, `Could not save to Supabase: ${err.message}`);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = $("book-edit-id").value ? "Update Record" : "Save Book Record";
     }
-
-    const newBook = {
-      id: uid("bk"),
-      accessionNo,
-      title,
-      category,
-      letterCategory,
-      author,
-      publisher,
-      copies: 1,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
-    state.books.unshift(newBook);
-    saveState();
-    renderAll();
-    resetBookForm({ keepRapidFocus: true });
-    showToast(`Added "${title}" (${accessionNo})`);
-    syncBookUpsert(newBook);
   }
 
-  function deleteBook(bookId) {
+  async function deleteBook(bookId) {
     const book = state.books.find((b) => b.id === bookId);
     if (!book) return;
     const activeLoans = getActiveLoansForBook(bookId);
@@ -407,18 +419,22 @@
       showToast("Cannot delete a book while copies are issued out.");
       return;
     }
-    if (!confirm(`Delete "${book.title}" (${book.accessionNo}) from the catalog?`)) return;
+    if (!confirm(`Delete "${book.title}" (${book.accessionNo}) from Supabase?`)) return;
 
-    state.books = state.books.filter((b) => b.id !== bookId);
-    state.loans = state.loans.filter((l) => l.bookId !== bookId);
-    state.verifiedBookIds = state.verifiedBookIds.filter((id) => id !== bookId);
-    if ($("book-edit-id").value === bookId) {
-      resetBookForm();
+    try {
+      await sbDeleteRecord("library_books", bookId);
+      state.books = state.books.filter((b) => b.id !== bookId);
+      state.loans = state.loans.filter((l) => l.bookId !== bookId);
+      state.verifiedBookIds = state.verifiedBookIds.filter((id) => id !== bookId);
+      if ($("book-edit-id").value === bookId) {
+        resetBookForm();
+      }
+      saveState();
+      renderAll();
+      showToast(`Deleted "${book.title}" from Supabase`);
+    } catch (err) {
+      showToast(`Delete failed: ${err.message}`);
     }
-    saveState();
-    renderAll();
-    showToast(`Deleted "${book.title}"`);
-    syncDeleteRecord("library_books", bookId);
   }
 
   function renderCategoryFilterOptions() {
@@ -428,7 +444,7 @@
       new Set(state.books.map((b) => b.category).filter(Boolean))
     ).sort((a, b) => a.localeCompare(b));
 
-    select.innerHTML = `<option value="">All Sections</option>` +
+    select.innerHTML = `<option value="">All Section Names</option>` +
       categories.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
     if (categories.includes(current)) {
       select.value = current;
@@ -521,8 +537,8 @@
             </td>
             <td>${escapeHtml(book.author)}</td>
             <td>${escapeHtml(book.publisher || "—")}</td>
-            <td><span class="pill pill-neutral">${escapeHtml(book.category)}</span></td>
             <td>${book.letterCategory ? `<span class="pill pill-neutral mono">${escapeHtml(book.letterCategory)}</span>` : `<span class="cell-sub">—</span>`}</td>
+            <td><span class="pill pill-neutral">${escapeHtml(book.category)}</span></td>
             <td><span class="pill ${statusClass}">${statusText}</span></td>
             <td class="actions-col">
               <div class="row-actions">
@@ -705,8 +721,8 @@
     const fields = [
       ["Book Number", book.accessionNo],
       ["Book Name", book.title],
-      ["Book Section", book.category],
-      ["Category (A–Y)", book.letterCategory || "—"],
+      ["Section", book.letterCategory || "—"],
+      ["Section Name", book.category],
       ["Author", book.author],
       ["Publisher", book.publisher || "—"],
       ["Status", avail > 0 ? `Available (${avail}/${total})` : "Issued Out"],
@@ -789,7 +805,7 @@
     $("member-name").focus();
   }
 
-  function handleMemberSubmit(e) {
+  async function handleMemberSubmit(e) {
     e.preventDefault();
     const errBox = $("member-form-error");
     const editId = $("member-edit-id").value.trim();
@@ -820,59 +836,76 @@
       return;
     }
 
-    if (editId) {
-      const idx = state.members.findIndex((m) => m.id === editId);
-      if (idx !== -1) {
-        state.members[idx] = {
-          ...state.members[idx],
-          memberCode,
-          type,
-          name,
-          phone,
-          email,
-          department,
-        };
-        saveState();
-        renderAll();
-        resetMemberForm();
-        showToast(`Updated member "${name}"`);
-        syncMemberUpsert(state.members[idx]);
-      }
-      return;
-    }
+    const btn = $("btn-save-member");
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+    showError(errBox, "");
 
-    const newMember = {
-      id: uid("mem"),
-      memberCode,
-      type,
-      name,
-      phone,
-      email,
-      department,
-      createdAt: new Date().toISOString(),
-    };
-    state.members.unshift(newMember);
-    saveState();
-    renderAll();
-    resetMemberForm();
-    showToast(`Registered member "${name}"`);
-    syncMemberUpsert(newMember);
+    try {
+      if (editId) {
+        const idx = state.members.findIndex((m) => m.id === editId);
+        if (idx !== -1) {
+          const updatedMember = {
+            ...state.members[idx],
+            memberCode,
+            type,
+            name,
+            phone,
+            email,
+            department,
+          };
+          await sbUpsertMember(updatedMember);
+          state.members[idx] = updatedMember;
+          saveState();
+          renderAll();
+          resetMemberForm();
+          showToast(`Updated member "${name}" in Supabase`);
+        }
+        return;
+      }
+
+      const newMember = {
+        id: uid("mem"),
+        memberCode,
+        type,
+        name,
+        phone,
+        email,
+        department,
+        createdAt: new Date().toISOString(),
+      };
+      await sbUpsertMember(newMember);
+      state.members.unshift(newMember);
+      saveState();
+      renderAll();
+      resetMemberForm();
+      showToast(`Registered member "${name}" in Supabase`);
+    } catch (err) {
+      showError(errBox, `Could not save member to Supabase: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = $("member-edit-id").value ? "Update Member" : "Save Member";
+    }
   }
 
-  function deleteMember(memberId) {
+  async function deleteMember(memberId) {
     const member = state.members.find((m) => m.id === memberId);
     if (!member) return;
     if (getActiveLoansForMember(memberId) > 0) {
       showToast("Cannot delete member with unreturned books.");
       return;
     }
-    if (!confirm(`Delete member "${member.name}" (${member.memberCode})?`)) return;
-    state.members = state.members.filter((m) => m.id !== memberId);
-    if ($("member-edit-id").value === memberId) resetMemberForm();
-    saveState();
-    renderAll();
-    showToast(`Deleted member "${member.name}"`);
-    syncDeleteRecord("library_members", memberId);
+    if (!confirm(`Delete member "${member.name}" (${member.memberCode}) from Supabase?`)) return;
+    try {
+      await sbDeleteRecord("library_members", memberId);
+      state.members = state.members.filter((m) => m.id !== memberId);
+      if ($("member-edit-id").value === memberId) resetMemberForm();
+      saveState();
+      renderAll();
+      showToast(`Deleted member "${member.name}" from Supabase`);
+    } catch (err) {
+      showToast(`Delete failed: ${err.message}`);
+    }
   }
 
   function renderMembers() {
@@ -953,7 +986,7 @@
     if (!$("loan-due-date").value) $("loan-due-date").value = todayISO(14);
   }
 
-  function handleLoanSubmit(e) {
+  async function handleLoanSubmit(e) {
     e.preventDefault();
     const errBox = $("loan-form-error");
     const bookId = $("loan-book").value;
@@ -992,23 +1025,32 @@
       returnedAt: null,
       createdAt: new Date().toISOString(),
     };
-    state.loans.unshift(newLoan);
 
-    saveState();
-    $("loan-remarks").value = "";
-    renderAll();
-    showToast(`Issued "${book.title}"`);
-    syncLoanUpsert(newLoan);
+    try {
+      await sbUpsertLoan(newLoan);
+      state.loans.unshift(newLoan);
+      saveState();
+      $("loan-remarks").value = "";
+      renderAll();
+      showToast(`Issued "${book.title}" (saved to Supabase)`);
+    } catch (err) {
+      showError(errBox, `Could not save loan to Supabase: ${err.message}`);
+    }
   }
 
-  function returnLoan(loanId) {
+  async function returnLoan(loanId) {
     const loan = state.loans.find((l) => l.id === loanId);
     if (!loan || loan.returnedAt) return;
-    loan.returnedAt = todayISO(0);
-    saveState();
-    renderAll();
-    showToast("Book marked as returned.");
-    syncLoanUpsert(loan);
+    const updatedLoan = { ...loan, returnedAt: todayISO(0) };
+    try {
+      await sbUpsertLoan(updatedLoan);
+      loan.returnedAt = updatedLoan.returnedAt;
+      saveState();
+      renderAll();
+      showToast("Book marked as returned in Supabase.");
+    } catch (err) {
+      showToast(`Return update failed: ${err.message}`);
+    }
   }
 
   function renderLoans() {
@@ -1188,28 +1230,27 @@
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const content = String(reader.result || "");
         if (file.name.toLowerCase().endsWith(".json")) {
           const parsed = JSON.parse(content);
           if (!Array.isArray(parsed.books)) throw new Error("Invalid JSON backup format.");
-          if (!confirm(`Import ${parsed.books.length} books from JSON? Existing data will be replaced.`)) {
+          if (!confirm(`Import ${parsed.books.length} books from JSON into Supabase?`)) {
             return;
           }
-          state.books = parsed.books;
-          state.members = Array.isArray(parsed.members) ? parsed.members : [];
-          state.loans = Array.isArray(parsed.loans) ? parsed.loans : [];
-          saveState();
-          renderAll();
+          const importedBooks = parsed.books;
+          const importedMembers = Array.isArray(parsed.members) ? parsed.members : [];
+          const importedLoans = Array.isArray(parsed.loans) ? parsed.loans : [];
+          await pushCollectionsToSupabase(importedBooks, importedMembers, importedLoans);
+          await pullFromSupabase({ silent: true });
           resetBookForm();
           resetMemberForm();
-          showToast(`Imported ${state.books.length} books from JSON.`);
-          if (isSupabaseConnected()) pushLocalToSupabase({ silent: true });
+          showToast(`Imported ${importedBooks.length} books to Supabase.`);
           return;
         }
 
-        // CSV import merges books into catalog
+        // CSV import merges books into Supabase catalog
         const rows = parseCSV(content);
         if (rows.length < 2) throw new Error("CSV file has no data rows.");
         const headers = rows[0].map((h) => h.trim().toLowerCase());
@@ -1221,7 +1262,8 @@
           throw new Error('CSV must include "Book Name" and "Author" columns.');
         }
 
-        let added = 0;
+        const toAdd = [];
+        const usedAcc = new Set(state.books.map((b) => b.accessionNo.toLowerCase()));
         for (let r = 1; r < rows.length; r++) {
           const vals = rows[r];
           const get = (...names) => {
@@ -1233,16 +1275,17 @@
           if (!title || !author) continue;
 
           let accessionNo = get("book number", "booknumber", "accessionno", "accession no.", "accession", "id");
-          if (!accessionNo || state.books.some((b) => b.accessionNo.toLowerCase() === accessionNo.toLowerCase())) {
-            accessionNo = nextCode(state.books, "accessionNo", "LIB", 4);
+          if (!accessionNo || usedAcc.has(accessionNo.toLowerCase())) {
+            accessionNo = nextCode([...state.books, ...toAdd], "accessionNo", "LIB", 4);
           }
+          usedAcc.add(accessionNo.toLowerCase());
 
           const hasBookSection = findCol("book section", "booksection", "subject") !== -1;
           const letterCategory = hasBookSection
             ? get("category", "letter category", "category (a-y)")
             : get("letter category", "category (a-y)");
 
-          state.books.push({
+          toAdd.push({
             id: uid("bk"),
             accessionNo,
             title,
@@ -1254,14 +1297,12 @@
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           });
-          added++;
         }
 
-        saveState();
-        renderAll();
+        await pushCollectionsToSupabase(toAdd, [], []);
+        await pullFromSupabase({ silent: true });
         resetBookForm();
-        showToast(`Imported ${added} books from CSV.`);
-        if (isSupabaseConnected()) pushLocalToSupabase({ silent: true });
+        showToast(`Imported ${toAdd.length} books to Supabase.`);
       } catch (err) {
         alert(`Import failed: ${err.message}`);
       } finally {
@@ -1272,92 +1313,79 @@
   }
 
   // ---------- Sample Data ----------
-  function loadSampleData() {
+  async function loadSampleData() {
     if (
       (state.books.length > 0 || state.members.length > 0) &&
-      !confirm("Append sample books and members to your catalog?")
+      !confirm("Append sample books to your Supabase catalog?")
     ) {
       return;
     }
 
-    const sampleBooks = [
+    const newBooks = [];
+    const sampleSpecs = [
       {
-        id: uid("bk"),
-        accessionNo: nextCode(state.books, "accessionNo", "LIB", 4),
-        isbn: "978-0-262-04630-5",
         title: "Introduction to Algorithms",
         author: "Thomas H. Cormen, Charles E. Leiserson",
         publisher: "MIT Press",
-        year: 2022,
-        edition: "4th Ed.",
-        pages: 1312,
         category: "Computer Science",
-        callNo: "005.1 COR",
-        shelf: "Rack A-01",
-        copies: 3,
-        price: 85.0,
-        language: "English",
-        condition: "New",
-        notes: "Core CS reference",
+        letterCategory: "C",
       },
       {
-        id: uid("bk"),
-        accessionNo: "",
-        isbn: "978-0-14-044913-6",
         title: "The Brothers Karamazov",
         author: "Fyodor Dostoevsky",
         publisher: "Penguin Classics",
-        year: 2003,
-        edition: "Rev. Ed.",
-        pages: 824,
         category: "Literature & Fiction",
-        callNo: "891.73 DOS",
-        shelf: "Rack B-04",
-        copies: 2,
-        price: 18.5,
-        language: "English",
-        condition: "Good",
-        notes: "Translated by David McDuff",
+        letterCategory: "L",
       },
       {
-        id: uid("bk"),
-        accessionNo: "",
-        isbn: "978-0-19-878860-7",
         title: "Linear Algebra Done Right",
         author: "Sheldon Axler",
         publisher: "Springer",
-        year: 2024,
-        edition: "4th Ed.",
-        pages: 390,
         category: "Mathematics",
-        callNo: "512.5 AXL",
-        shelf: "Rack C-02",
-        copies: 2,
-        price: 45.0,
-        language: "English",
-        condition: "Good",
-        notes: "",
+        letterCategory: "M",
       },
     ];
 
-    for (const b of sampleBooks) {
-      if (!b.accessionNo) b.accessionNo = nextCode(state.books, "accessionNo", "LIB", 4);
-      state.books.push({
-        ...b,
+    for (const spec of sampleSpecs) {
+      newBooks.push({
+        id: uid("bk"),
+        accessionNo: nextCode([...state.books, ...newBooks], "accessionNo", "LIB", 4),
+        title: spec.title,
+        author: spec.author,
+        publisher: spec.publisher,
+        category: spec.category,
+        letterCategory: spec.letterCategory,
+        copies: 1,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       });
     }
 
+    const newMembers = [];
     if (state.members.length === 0) {
-      seedDarsMembers();
+      for (const rawName of DARS_DEFAULT_MEMBERS) {
+        newMembers.push({
+          id: uid("mem"),
+          memberCode: nextCode(newMembers, "memberCode", "MEM", 3),
+          type: "Student",
+          name: rawName.trim(),
+          phone: "",
+          email: "",
+          department: "Madinul Uloom Dars",
+          createdAt: new Date().toISOString(),
+        });
+      }
     }
 
-    saveState();
-    renderAll();
-    resetBookForm();
-    resetMemberForm();
-    showToast("Sample library records loaded.");
+    try {
+      await pushCollectionsToSupabase(newBooks, newMembers, []);
+      await pullFromSupabase({ silent: true });
+      resetBookForm();
+      resetMemberForm();
+      showToast("Sample records saved to Supabase.");
+    } catch (err) {
+      showToast(`Failed to load sample records: ${err.message}`);
+    }
   }
 
   // ---------- Barcode Scanner & ISBN Lookup ----------
@@ -1551,7 +1579,7 @@
     );
   }
 
-  function handleScannedBarcode(rawCode, mode) {
+  async function handleScannedBarcode(rawCode, mode) {
     const code = String(rawCode || "").trim();
     if (!code) return;
 
@@ -1580,9 +1608,7 @@
       const book = findBookByBarcode(code);
       if (book) {
         if (!state.verifiedBookIds.includes(book.id)) {
-          state.verifiedBookIds.push(book.id);
-          saveState();
-          syncBookVerified(book.id, true);
+          await toggleBookVerified(book.id, true);
         }
         const avail = getAvailableCopies(book);
         showToast(
@@ -1786,8 +1812,8 @@
             <td><div class="cell-title" data-checkup-view="${escapeHtml(book.id)}">${escapeHtml(book.title)}</div></td>
             <td>${escapeHtml(book.author)}</td>
             <td>${escapeHtml(book.publisher || "—")}</td>
-            <td><span class="pill pill-neutral">${escapeHtml(book.category)}</span></td>
             <td>${book.letterCategory ? `<span class="pill pill-neutral mono">${escapeHtml(book.letterCategory)}</span>` : `<span class="cell-sub">—</span>`}</td>
+            <td><span class="pill pill-neutral">${escapeHtml(book.category)}</span></td>
             <td>${availHtml}</td>
             <td class="actions-col">${actionHtml}</td>
           </tr>
@@ -1796,14 +1822,24 @@
       .join("");
   }
 
-  function toggleBookVerified(bookId, checked) {
-    const set = new Set(state.verifiedBookIds);
-    if (checked) set.add(bookId);
-    else set.delete(bookId);
-    state.verifiedBookIds = Array.from(set);
-    saveState();
-    renderCheckup();
-    syncBookVerified(bookId, checked);
+  async function toggleBookVerified(bookId, checked) {
+    try {
+      await sbRequest(`library_books?id=eq.${encodeURIComponent(bookId)}`, {
+        method: "PATCH",
+        body: { verified: Boolean(checked), updated_at: new Date().toISOString() },
+      });
+      const set = new Set(state.verifiedBookIds);
+      if (checked) set.add(bookId);
+      else set.delete(bookId);
+      state.verifiedBookIds = Array.from(set);
+      saveState();
+      renderCheckup();
+      renderAnalytics();
+    } catch (err) {
+      updateCloudStatusUi("error", "Sync Error");
+      showToast(`Checkup update failed: ${err.message}`);
+      renderCheckup();
+    }
   }
 
   // ---------- Supabase Cloud Integration ----------
@@ -1883,22 +1919,18 @@ end $$;`;
       const raw = localStorage.getItem(SUPABASE_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        state.supabase = {
-          url: String(parsed.url || "").trim().replace(/\/+$/, ""),
-          key: String(parsed.key || "").trim(),
-          connected: Boolean(parsed.connected),
-        };
+        const url = String(parsed.url || "").trim().replace(/\/+$/, "");
+        const key = String(parsed.key || "").trim();
+        state.supabase = url && key
+          ? { url, key, connected: true }
+          : { ...DEFAULT_SUPABASE_CONFIG };
       } else {
         state.supabase = { ...DEFAULT_SUPABASE_CONFIG };
-        saveSupabaseConfig();
       }
     } catch (_) {
       state.supabase = { ...DEFAULT_SUPABASE_CONFIG };
     }
-    updateCloudStatusUi(
-      isSupabaseConnected() ? "connected" : "local",
-      isSupabaseConnected() ? "Supabase Synced" : "Local Only"
-    );
+    updateCloudStatusUi("syncing", "Connecting...");
   }
 
   function saveSupabaseConfig() {
@@ -1909,8 +1941,6 @@ end $$;`;
     const pill = $("btn-cloud-status");
     const text = $("cloud-status-text");
     const modalStatus = $("sb-modal-status");
-    const pullBtn = $("btn-sb-pull");
-    const disconnectBtn = $("btn-sb-disconnect");
 
     if (pill) {
       pill.classList.remove("connected", "syncing", "error");
@@ -1932,9 +1962,6 @@ end $$;`;
               : "pill-neutral"
       }`;
     }
-    const showConn = isSupabaseConnected();
-    if (pullBtn) pullBtn.hidden = !showConn;
-    if (disconnectBtn) disconnectBtn.hidden = !showConn;
   }
 
   function bookToRow(b) {
@@ -2052,9 +2079,9 @@ end $$;`;
     return text ? JSON.parse(text) : null;
   }
 
-  async function pullFromSupabase({ silent = false, seedIfRemoteEmpty = false } = {}) {
+  async function pullFromSupabase({ silent = false } = {}) {
     if (!state.supabase.url || !state.supabase.key) return false;
-    updateCloudStatusUi("syncing", "Syncing...");
+    updateCloudStatusUi("syncing", "Loading...");
     try {
       const [bookRows, memberRows, loanRows] = await Promise.all([
         sbRequest("library_books?select=*&order=created_at.desc"),
@@ -2062,163 +2089,131 @@ end $$;`;
         sbRequest("library_loans?select=*&order=created_at.desc"),
       ]);
 
-      const remoteEmpty =
-        (!bookRows || bookRows.length === 0) &&
-        (!memberRows || memberRows.length === 0);
-      if (seedIfRemoteEmpty && remoteEmpty && (state.books.length > 0 || state.members.length > 0)) {
-        await pushLocalToSupabase({ silent: true });
-        return true;
-      }
-
       state.books = Array.isArray(bookRows) ? bookRows.map(rowToBook) : [];
       state.verifiedBookIds = Array.isArray(bookRows)
         ? bookRows.filter((r) => r.verified).map((r) => r.id)
         : [];
       state.members = Array.isArray(memberRows) ? memberRows.map(rowToMember) : [];
       state.loans = Array.isArray(loanRows) ? loanRows.map(rowToLoan) : [];
-      if (state.members.length > 0) state.darsMembersSeeded = true;
+      state.supabase.connected = true;
 
       saveState();
       renderAll();
       resetBookForm();
       resetMemberForm();
-      updateCloudStatusUi("connected", "Supabase Synced");
+      updateCloudStatusUi("connected", "Supabase Live");
       if (!silent) {
-        showToast(`Synced ${state.books.length} books & ${state.members.length} members from Supabase.`);
+        showToast(`Loaded ${state.books.length} books & ${state.members.length} members from Supabase.`);
       }
       return true;
     } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
+      updateCloudStatusUi("error", "Supabase Error");
       if (!silent) throw err;
-      showToast(`Supabase sync failed: ${err.message}`);
+      showToast(`Supabase load failed: ${err.message}`);
       return false;
     }
   }
 
-  async function pushLocalToSupabase({ silent = false } = {}) {
-    if (!state.supabase.url || !state.supabase.key) return false;
-    updateCloudStatusUi("syncing", "Uploading...");
+  async function pushCollectionsToSupabase(books, members, loans) {
+    updateCloudStatusUi("syncing", "Saving...");
     try {
-      if (state.books.length > 0) {
+      if (books.length > 0) {
         await sbRequest("library_books?on_conflict=id", {
           method: "POST",
-          body: state.books.map(bookToRow),
+          body: books.map(bookToRow),
           prefer: "resolution=merge-duplicates",
         });
       }
-      if (state.members.length > 0) {
+      if (members.length > 0) {
         await sbRequest("library_members?on_conflict=id", {
           method: "POST",
-          body: state.members.map(memberToRow),
+          body: members.map(memberToRow),
           prefer: "resolution=merge-duplicates",
         });
       }
-      if (state.loans.length > 0) {
+      if (loans.length > 0) {
         await sbRequest("library_loans?on_conflict=id", {
           method: "POST",
-          body: state.loans.map(loanToRow),
+          body: loans.map(loanToRow),
           prefer: "resolution=merge-duplicates",
         });
       }
-      updateCloudStatusUi("connected", "Supabase Synced");
-      if (!silent) {
-        showToast(`Uploaded ${state.books.length} books, ${state.members.length} members & ${state.loans.length} loans to Supabase.`);
-      }
-      return true;
+      updateCloudStatusUi("connected", "Supabase Live");
     } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      if (!silent) throw err;
-      showToast(`Supabase upload failed: ${err.message}`);
-      return false;
+      updateCloudStatusUi("error", "Supabase Error");
+      throw err;
     }
   }
 
-  async function syncBookUpsert(book) {
-    if (!isSupabaseConnected()) return;
+  async function sbUpsertBook(book) {
+    updateCloudStatusUi("syncing", "Saving...");
     try {
-      updateCloudStatusUi("syncing", "Syncing...");
       await sbRequest("library_books?on_conflict=id", {
         method: "POST",
         body: [bookToRow(book)],
         prefer: "resolution=merge-duplicates",
       });
-      updateCloudStatusUi("connected", "Supabase Synced");
+      updateCloudStatusUi("connected", "Supabase Live");
     } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      showToast(`Cloud save failed: ${err.message}`);
+      updateCloudStatusUi("error", "Supabase Error");
+      throw err;
     }
   }
 
-  async function syncBookVerified(bookId, verified) {
-    if (!isSupabaseConnected()) return;
+  async function sbUpsertMember(member) {
+    updateCloudStatusUi("syncing", "Saving...");
     try {
-      await sbRequest(`library_books?id=eq.${encodeURIComponent(bookId)}`, {
-        method: "PATCH",
-        body: { verified: Boolean(verified), updated_at: new Date().toISOString() },
-      });
-    } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      showToast(`Cloud checkup sync failed: ${err.message}`);
-    }
-  }
-
-  async function syncResetAllVerified() {
-    if (!isSupabaseConnected()) return;
-    try {
-      await sbRequest("library_books?verified=eq.true", {
-        method: "PATCH",
-        body: { verified: false, updated_at: new Date().toISOString() },
-      });
-      updateCloudStatusUi("connected", "Supabase Synced");
-    } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      showToast(`Cloud reset sync failed: ${err.message}`);
-    }
-  }
-
-  async function syncMemberUpsert(member) {
-    if (!isSupabaseConnected()) return;
-    try {
-      updateCloudStatusUi("syncing", "Syncing...");
       await sbRequest("library_members?on_conflict=id", {
         method: "POST",
         body: [memberToRow(member)],
         prefer: "resolution=merge-duplicates",
       });
-      updateCloudStatusUi("connected", "Supabase Synced");
+      updateCloudStatusUi("connected", "Supabase Live");
     } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      showToast(`Cloud member sync failed: ${err.message}`);
+      updateCloudStatusUi("error", "Supabase Error");
+      throw err;
     }
   }
 
-  async function syncLoanUpsert(loan) {
-    if (!isSupabaseConnected()) return;
+  async function sbUpsertLoan(loan) {
+    updateCloudStatusUi("syncing", "Saving...");
     try {
-      updateCloudStatusUi("syncing", "Syncing...");
       await sbRequest("library_loans?on_conflict=id", {
         method: "POST",
         body: [loanToRow(loan)],
         prefer: "resolution=merge-duplicates",
       });
-      updateCloudStatusUi("connected", "Supabase Synced");
+      updateCloudStatusUi("connected", "Supabase Live");
     } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      showToast(`Cloud loan sync failed: ${err.message}`);
+      updateCloudStatusUi("error", "Supabase Error");
+      throw err;
     }
   }
 
-  async function syncDeleteRecord(table, id) {
-    if (!isSupabaseConnected()) return;
+  async function sbDeleteRecord(table, id) {
+    updateCloudStatusUi("syncing", "Deleting...");
     try {
-      updateCloudStatusUi("syncing", "Syncing...");
       await sbRequest(`${table}?id=eq.${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      updateCloudStatusUi("connected", "Supabase Synced");
+      updateCloudStatusUi("connected", "Supabase Live");
     } catch (err) {
-      updateCloudStatusUi("error", "Sync Error");
-      showToast(`Cloud delete failed: ${err.message}`);
+      updateCloudStatusUi("error", "Supabase Error");
+      throw err;
+    }
+  }
+
+  async function sbResetAllVerified() {
+    updateCloudStatusUi("syncing", "Updating...");
+    try {
+      await sbRequest("library_books?verified=eq.true", {
+        method: "PATCH",
+        body: { verified: false, updated_at: new Date().toISOString() },
+      });
+      updateCloudStatusUi("connected", "Supabase Live");
+    } catch (err) {
+      updateCloudStatusUi("error", "Supabase Error");
+      throw err;
     }
   }
 
@@ -2228,10 +2223,243 @@ end $$;`;
     $("sb-sql-preview").textContent = SUPABASE_SCHEMA_SQL;
     showError($("sb-form-error"), "");
     updateCloudStatusUi(
-      isSupabaseConnected() ? "connected" : "local",
-      isSupabaseConnected() ? "Connected to Supabase" : "Not Connected (Local Storage)"
+      isSupabaseConnected() ? "connected" : "error",
+      isSupabaseConnected() ? "Connected (Supabase Only)" : "Not Connected"
     );
     $("supabase-modal").showModal();
+  }
+
+  // ---------- Analytics Tables ----------
+  function computeSectionAnalytics() {
+    const map = new Map();
+    const verifiedSet = new Set(state.verifiedBookIds);
+
+    for (const book of state.books) {
+      const section = book.category || "General";
+      if (!map.has(section)) {
+        map.set(section, {
+          section,
+          titles: 0,
+          copies: 0,
+          available: 0,
+          issued: 0,
+          verified: 0,
+          borrows: 0,
+        });
+      }
+      const row = map.get(section);
+      const total = Math.max(1, Number(book.copies) || 1);
+      const avail = getAvailableCopies(book);
+      const issued = Math.max(0, total - avail);
+      const borrows = state.loans.filter((l) => l.bookId === book.id).length;
+
+      row.titles += 1;
+      row.copies += total;
+      row.available += avail;
+      row.issued += issued;
+      if (verifiedSet.has(book.id)) row.verified += 1;
+      row.borrows += borrows;
+    }
+
+    return Array.from(map.values()).sort((a, b) => b.titles - a.titles || a.section.localeCompare(b.section));
+  }
+
+  function renderAnalytics() {
+    const totalTitles = state.books.length;
+    const totalCopies = state.books.reduce((s, b) => s + Math.max(1, Number(b.copies) || 1), 0);
+    const availableCopies = state.books.reduce((s, b) => s + getAvailableCopies(b), 0);
+    const totalLoans = state.loans.length;
+    const overdueCount = state.loans.filter((l) => isLoanOverdue(l)).length;
+    const verifiedSet = new Set(state.verifiedBookIds);
+    const verifiedCount = state.books.filter((b) => verifiedSet.has(b.id)).length;
+
+    const availRate = totalCopies > 0 ? Math.round((availableCopies / totalCopies) * 100) : 0;
+    const checkupRate = totalTitles > 0 ? Math.round((verifiedCount / totalTitles) * 100) : 0;
+
+    $("an-avail-rate").textContent = `${availRate}%`;
+    $("an-total-loans").textContent = totalLoans;
+    $("an-overdue-loans").textContent = overdueCount;
+    $("an-checkup-rate").textContent = `${checkupRate}%`;
+
+    // 1. Section Analytics Table
+    const sections = computeSectionAnalytics();
+    const secTbody = $("analytics-sections-tbody");
+    const secTfoot = $("analytics-sections-tfoot");
+    const secEmpty = $("analytics-sections-empty");
+
+    if (sections.length === 0) {
+      secTbody.innerHTML = "";
+      secTfoot.innerHTML = "";
+      secEmpty.hidden = false;
+    } else {
+      secEmpty.hidden = true;
+      const totals = { titles: 0, copies: 0, available: 0, issued: 0, verified: 0, borrows: 0 };
+
+      secTbody.innerHTML = sections
+        .map((r) => {
+          totals.titles += r.titles;
+          totals.copies += r.copies;
+          totals.available += r.available;
+          totals.issued += r.issued;
+          totals.verified += r.verified;
+          totals.borrows += r.borrows;
+          const pct = r.copies > 0 ? Math.round((r.available / r.copies) * 100) : 0;
+          const fillClass = pct >= 70 ? "high" : pct <= 30 ? "low" : "";
+
+          return `
+            <tr>
+              <td><span class="pill pill-neutral">${escapeHtml(r.section)}</span></td>
+              <td class="num">${r.titles}</td>
+              <td class="num">${r.copies}</td>
+              <td class="num">${r.available}</td>
+              <td class="num">${r.issued}</td>
+              <td>
+                <div class="progress-cell">
+                  <div class="progress-track"><div class="progress-fill ${fillClass}" style="width:${pct}%"></div></div>
+                  <span class="mono">${pct}%</span>
+                </div>
+              </td>
+              <td class="num">${r.verified}/${r.titles}</td>
+              <td class="num">${r.borrows}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const totalPct = totals.copies > 0 ? Math.round((totals.available / totals.copies) * 100) : 0;
+      secTfoot.innerHTML = `
+        <tr>
+          <td>Total (${sections.length} section${sections.length === 1 ? "" : "s"})</td>
+          <td class="num">${totals.titles}</td>
+          <td class="num">${totals.copies}</td>
+          <td class="num">${totals.available}</td>
+          <td class="num">${totals.issued}</td>
+          <td><span class="mono">${totalPct}% overall</span></td>
+          <td class="num">${totals.verified}/${totals.titles}</td>
+          <td class="num">${totals.borrows}</td>
+        </tr>
+      `;
+    }
+
+    // 2. Category (A-Y) Analytics Table
+    const letterMap = new Map();
+    for (const book of state.books) {
+      const key = book.letterCategory || "Unassigned";
+      if (!letterMap.has(key)) {
+        letterMap.set(key, { key, titles: 0, copies: 0, available: 0, issued: 0 });
+      }
+      const item = letterMap.get(key);
+      const total = Math.max(1, Number(book.copies) || 1);
+      const avail = getAvailableCopies(book);
+      item.titles += 1;
+      item.copies += total;
+      item.available += avail;
+      item.issued += Math.max(0, total - avail);
+    }
+
+    const letterRows = Array.from(letterMap.values()).sort((a, b) => {
+      if (a.key === "Unassigned") return 1;
+      if (b.key === "Unassigned") return -1;
+      return a.key.localeCompare(b.key);
+    });
+
+    const lettersTbody = $("analytics-letters-tbody");
+    if (letterRows.length === 0) {
+      lettersTbody.innerHTML = `<tr><td colspan="5" class="cell-sub">No books cataloged yet.</td></tr>`;
+    } else {
+      lettersTbody.innerHTML = letterRows
+        .map((r) => {
+          const pct = r.copies > 0 ? Math.round((r.available / r.copies) * 100) : 0;
+          return `
+            <tr>
+              <td><span class="pill pill-neutral mono">${escapeHtml(r.key === "Unassigned" ? "Unassigned" : `Category ${r.key}`)}</span></td>
+              <td class="num">${r.titles}</td>
+              <td class="num">${r.available}</td>
+              <td class="num">${r.issued}</td>
+              <td>
+                <div class="progress-cell">
+                  <div class="progress-track"><div class="progress-fill ${pct >= 70 ? "high" : pct <= 30 ? "low" : ""}" style="width:${pct}%"></div></div>
+                  <span class="mono">${pct}%</span>
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    // 3. Member Borrowing Analytics Table
+    const memberFilter = $("analytics-member-filter").value;
+    const memberStats = state.members
+      .map((m) => {
+        const loans = state.loans.filter((l) => l.memberId === m.id);
+        const active = loans.filter((l) => !l.returnedAt).length;
+        const returned = loans.filter((l) => l.returnedAt).length;
+        const overdue = loans.filter((l) => isLoanOverdue(l)).length;
+        return {
+          member: m,
+          active,
+          returned,
+          total: loans.length,
+          overdue,
+        };
+      })
+      .filter((r) => (memberFilter === "active_or_past" ? r.total > 0 : true))
+      .sort((a, b) => b.total - a.total || b.active - a.active || a.member.memberCode.localeCompare(b.member.memberCode));
+
+    const memTbody = $("analytics-members-tbody");
+    if (memberStats.length === 0) {
+      memTbody.innerHTML = `<tr><td colspan="5" class="cell-sub">No matching member activity yet.</td></tr>`;
+    } else {
+      memTbody.innerHTML = memberStats
+        .map(
+          (r) => `
+          <tr>
+            <td>
+              <strong>${escapeHtml(r.member.name)}</strong>
+              <div class="cell-sub mono">${escapeHtml(r.member.memberCode)}</div>
+            </td>
+            <td class="num">${r.active}</td>
+            <td class="num">${r.returned}</td>
+            <td class="num"><strong>${r.total}</strong></td>
+            <td class="num">${
+              r.overdue > 0
+                ? `<span class="pill pill-red">${r.overdue}</span>`
+                : `<span class="cell-sub">0</span>`
+            }</td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+  }
+
+  function exportAnalyticsCSV() {
+    const sections = computeSectionAnalytics();
+    if (sections.length === 0) {
+      showToast("No analytics data to export yet.");
+      return;
+    }
+    const headers = ["Book Section", "Titles", "Copies", "Available", "Issued", "Availability %", "Checkup Verified", "Total Borrows"];
+    const lines = sections.map((r) => {
+      const pct = r.copies > 0 ? Math.round((r.available / r.copies) * 100) : 0;
+      return [
+        csvEscape(r.section),
+        r.titles,
+        r.copies,
+        r.available,
+        r.issued,
+        `${pct}%`,
+        `${r.verified}/${r.titles}`,
+        r.borrows,
+      ].join(",");
+    });
+    downloadFile(
+      `madinul-uloom-dars-analytics-${todayISO(0)}.csv`,
+      [headers.join(","), ...lines].join("\r\n"),
+      "text/csv;charset=utf-8"
+    );
+    showToast("Exported analytics table to CSV.");
   }
 
   // ---------- Render All ----------
@@ -2242,6 +2470,7 @@ end $$;`;
     renderMembers();
     populateLoanSelects();
     renderLoans();
+    renderAnalytics();
   }
 
   // ---------- Event Wiring ----------
@@ -2260,6 +2489,18 @@ end $$;`;
     $("btn-cancel-edit").addEventListener("click", () => resetBookForm());
     $("btn-gen-accession").addEventListener("click", () => {
       $("book-accession").value = nextCode(state.books, "accessionNo", "LIB", 4);
+    });
+    $("book-letter-category").addEventListener("change", () => {
+      const code = $("book-letter-category").value;
+      if (code && SECTION_NAME_BY_CODE[code]) {
+        $("book-category").value = SECTION_NAME_BY_CODE[code];
+      }
+    });
+    $("book-category").addEventListener("input", () => {
+      const typed = $("book-category").value.trim().toLowerCase();
+      if (SECTION_CODE_BY_NAME[typed]) {
+        $("book-letter-category").value = SECTION_CODE_BY_NAME[typed];
+      }
     });
 
     $("catalog-search").addEventListener("input", () => {
@@ -2354,12 +2595,17 @@ end $$;`;
     $("checkup-letter-filter").addEventListener("change", renderCheckup);
     $("checkup-status-filter").addEventListener("change", renderCheckup);
     $("btn-scan-checkup").addEventListener("click", () => openScanner("checkup"));
-    $("btn-reset-checkup").addEventListener("click", () => {
-      state.verifiedBookIds = [];
-      saveState();
-      renderCheckup();
-      showToast("Shelf checkup verification reset.");
-      syncResetAllVerified();
+    $("btn-reset-checkup").addEventListener("click", async () => {
+      try {
+        await sbResetAllVerified();
+        state.verifiedBookIds = [];
+        saveState();
+        renderCheckup();
+        renderAnalytics();
+        showToast("Shelf checkup verification reset in Supabase.");
+      } catch (err) {
+        showToast(`Reset failed: ${err.message}`);
+      }
     });
     $("checkup-sections-bar").addEventListener("click", (e) => {
       const chip = e.target.closest("[data-checkup-section]");
@@ -2435,6 +2681,11 @@ end $$;`;
     $("btn-open-checkup").addEventListener("click", () => {
       document.querySelector('.nav-tab[data-tab="checkup"]').click();
     });
+    $("btn-open-analytics").addEventListener("click", () => {
+      document.querySelector('.nav-tab[data-tab="analytics"]').click();
+    });
+    $("analytics-member-filter").addEventListener("change", renderAnalytics);
+    $("btn-export-analytics-csv").addEventListener("click", exportAnalyticsCSV);
     $("btn-quick-scan-card").addEventListener("click", () => {
       openScanner("bookNumber");
     });
@@ -2499,16 +2750,10 @@ end $$;`;
       state.supabase = { url, key, connected: false };
 
       try {
-        const remoteBooks = await sbRequest("library_books?select=id&limit=1");
+        await sbRequest("library_books?select=id&limit=1");
         state.supabase.connected = true;
         saveSupabaseConfig();
-
-        if (Array.isArray(remoteBooks) && remoteBooks.length === 0 && (state.books.length > 0 || state.members.length > 0)) {
-          await pushLocalToSupabase({ silent: true });
-          showToast("Connected & uploaded existing local library data to Supabase.");
-        } else {
-          await pullFromSupabase({ silent: false });
-        }
+        await pullFromSupabase({ silent: false });
         $("supabase-modal").close();
       } catch (err) {
         state.supabase = { url: prevUrl, key: prevKey, connected: Boolean(prevUrl && prevKey && state.supabase.connected) };
@@ -2519,25 +2764,6 @@ end $$;`;
         );
       }
     });
-    $("btn-sb-push").addEventListener("click", async () => {
-      const errBox = $("sb-form-error");
-      const url = $("sb-url").value.trim().replace(/\/+$/, "");
-      const key = $("sb-key").value.trim();
-      if (!url || !key) {
-        showError(errBox, "Enter your Supabase Project URL and Key first.");
-        return;
-      }
-      showError(errBox, "");
-      state.supabase = { url, key, connected: true };
-      try {
-        await pushLocalToSupabase({ silent: false });
-        saveSupabaseConfig();
-        $("supabase-modal").close();
-      } catch (err) {
-        state.supabase.connected = false;
-        showError(errBox, `Upload failed: ${err.message}`);
-      }
-    });
     $("btn-sb-pull").addEventListener("click", async () => {
       const errBox = $("sb-form-error");
       showError(errBox, "");
@@ -2545,15 +2771,8 @@ end $$;`;
         await pullFromSupabase({ silent: false });
         $("supabase-modal").close();
       } catch (err) {
-        showError(errBox, `Pull failed: ${err.message}`);
+        showError(errBox, `Refresh failed: ${err.message}`);
       }
-    });
-    $("btn-sb-disconnect").addEventListener("click", () => {
-      state.supabase.connected = false;
-      saveSupabaseConfig();
-      updateCloudStatusUi("local", "Local Only");
-      showToast("Disconnected from Supabase (keeping local copy).");
-      $("supabase-modal").close();
     });
 
     // Topbar & Footer
@@ -2565,18 +2784,27 @@ end $$;`;
     $("btn-export-json").addEventListener("click", exportJSON);
     $("import-file-input").addEventListener("change", handleImportFile);
     $("btn-print-catalog").addEventListener("click", () => window.print());
-    $("btn-clear-all").addEventListener("click", () => {
-      if (!confirm("Erase ALL books, members, and circulation records from this browser?")) return;
-      state.books = [];
-      state.members = [];
-      state.loans = [];
-      state.verifiedBookIds = [];
-      state.darsMembersSeeded = true;
-      saveState();
-      renderAll();
-      resetBookForm();
-      resetMemberForm();
-      showToast("All library data cleared.");
+    $("btn-clear-all").addEventListener("click", async () => {
+      if (!confirm("Erase ALL books, members, and circulation records from Supabase?")) return;
+      try {
+        updateCloudStatusUi("syncing", "Resetting...");
+        await sbRequest("library_loans?id=neq.__none__", { method: "DELETE" });
+        await sbRequest("library_books?id=neq.__none__", { method: "DELETE" });
+        await sbRequest("library_members?id=neq.__none__", { method: "DELETE" });
+        state.books = [];
+        state.members = [];
+        state.loans = [];
+        state.verifiedBookIds = [];
+        saveState();
+        renderAll();
+        resetBookForm();
+        resetMemberForm();
+        updateCloudStatusUi("connected", "Supabase Live");
+        showToast("All library data cleared from Supabase.");
+      } catch (err) {
+        updateCloudStatusUi("error", "Supabase Error");
+        showToast(`Reset failed: ${err.message}`);
+      }
     });
   }
 
@@ -2606,7 +2834,5 @@ end $$;`;
   renderAll();
   resetBookForm();
   resetMemberForm();
-  if (isSupabaseConnected()) {
-    pullFromSupabase({ silent: true, seedIfRemoteEmpty: true });
-  }
+  pullFromSupabase({ silent: true });
 })();
