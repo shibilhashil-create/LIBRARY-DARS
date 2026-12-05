@@ -7,7 +7,54 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="dashboard-frame">
+  <!-- Centered Login Screen (Supabase Email & Password Auth) -->
+  <section id="auth-screen" class="auth-screen" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="auth-logo" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+            <path d="M8 7h8" />
+            <path d="M8 11h6" />
+          </svg>
+        </div>
+        <h1 id="auth-title">Madinul Uloom Dars</h1>
+        <p class="auth-subtitle" id="auth-subtitle">Library Organizer &middot; Sign in with Gmail</p>
+      </div>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="auth-tab active" id="auth-tab-signin" role="tab" aria-selected="true">Sign In</button>
+        <button type="button" class="auth-tab" id="auth-tab-signup" role="tab" aria-selected="false">Create Account</button>
+      </div>
+
+      <form id="auth-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="auth-email">Gmail Address <span class="req">*</span></label>
+          <input type="email" id="auth-email" name="email" placeholder="yourname@gmail.com" autocomplete="email" required />
+        </div>
+
+        <div class="field">
+          <label for="auth-password">Password <span class="req">*</span></label>
+          <div class="input-with-action">
+            <input type="password" id="auth-password" name="password" placeholder="Enter password" autocomplete="current-password" required />
+            <button type="button" class="mini-btn" id="btn-auth-toggle-pw" aria-label="Show or hide password">Show</button>
+          </div>
+        </div>
+
+        <div class="auth-info" id="auth-info" role="status" hidden></div>
+        <div class="form-error" id="auth-error" role="alert" hidden></div>
+
+        <button type="submit" class="btn btn-primary auth-submit-btn" id="btn-auth-submit">Sign In</button>
+
+        <div class="auth-links-row">
+          <button type="button" class="auth-link-btn" id="btn-auth-forgot">Forgot password?</button>
+          <span class="auth-secure-tag">Supabase Auth</span>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <div class="dashboard-frame" id="dashboard-shell" hidden>
     <div class="print-header">
       <h2>Madinul Uloom Dars</h2>
       <p>Library Catalog Register</p>
@@ -177,10 +224,11 @@
             <span class="cloud-dot" id="cloud-dot"></span>
             <span id="cloud-status-text">Supabase Live</span>
           </button>
-          <div class="inst-pill" title="Madinul Uloom Dars Library">
-            <span class="inst-avatar">MU</span>
-            <span class="inst-name">Madinul Uloom Dars</span>
+          <div class="inst-pill" id="auth-user-pill" title="Signed-in account">
+            <span class="inst-avatar" id="auth-user-avatar">MU</span>
+            <span class="inst-name" id="auth-user-email">Madinul Uloom Dars</span>
           </div>
+          <button type="button" class="btn btn-ghost btn-sm btn-pill" id="btn-logout" title="Sign out of Library Organizer" hidden>Logout</button>
         </div>
       </header>
 
@@ -296,6 +344,8 @@
                     <option value="available">Available</option>
                     <option value="issued">All Issued Out</option>
                   </select>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="btn-delete-selected-books" hidden>Delete Selected (<span id="selected-books-count">0</span>)</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="btn-delete-all-books" title="Delete all book records from Supabase">Delete All Books</button>
                 </div>
               </div>
 
@@ -303,6 +353,7 @@
                 <table class="data-table" id="catalog-table">
                   <thead>
                     <tr>
+                      <th class="checkbox-col"><input type="checkbox" id="catalog-select-all" class="table-check" aria-label="Select all visible books" /></th>
                       <th data-sort="accessionNo" class="sortable">Book Number</th>
                       <th data-sort="title" class="sortable">Book Name</th>
                       <th data-sort="author" class="sortable">Author</th>
@@ -356,7 +407,7 @@
                   <div class="field">
                     <label for="book-letter-category">Section</label>
                     <select id="book-letter-category" name="letterCategory">
-                      <option value="">-- Select Section --</option>
+                      <option value="">Select Section</option>
                     </select>
                   </div>
                   <div class="field">
@@ -368,12 +419,30 @@
 
                 <div class="form-row two-col">
                   <div class="field">
-                    <label for="book-author">Author <span class="req">*</span></label>
-                    <input type="text" id="book-author" name="author" placeholder="Enter author name" required />
+                    <label for="book-author">Author</label>
+                    <input type="text" id="book-author" name="author" placeholder="Author (optional)" />
                   </div>
                   <div class="field">
                     <label for="book-publisher">Publisher</label>
                     <input type="text" id="book-publisher" name="publisher" placeholder="Enter publisher" />
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label for="book-cover-url">Cover Photo</label>
+                  <div class="cover-upload-row">
+                    <div class="cover-preview-thumb" id="book-cover-preview">
+                      <img id="book-cover-preview-img" alt="Book cover preview" hidden />
+                      <span id="book-cover-placeholder" aria-hidden="true">No Cover</span>
+                    </div>
+                    <div class="cover-upload-controls">
+                      <div class="cover-upload-btns">
+                        <input type="file" id="book-cover-file" accept="image/*" capture="environment" hidden />
+                        <button type="button" class="mini-btn" id="btn-choose-cover">Upload Photo</button>
+                        <button type="button" class="mini-btn danger" id="btn-remove-cover" hidden>Remove</button>
+                      </div>
+                      <input type="url" id="book-cover-url" name="coverUrl" placeholder="Or paste cover image URL..." autocomplete="off" />
+                    </div>
                   </div>
                 </div>
 
@@ -385,6 +454,7 @@
                     <span>Keep cursor in Book Name for rapid entry</span>
                   </label>
                   <div class="btn-group">
+                    <button type="button" class="btn btn-danger-outline" id="btn-delete-editing-book" hidden>Delete</button>
                     <button type="button" class="btn btn-ghost" id="btn-cancel-edit" hidden>Cancel Edit</button>
                     <button type="submit" class="btn btn-primary" id="btn-save-book">Save Book Record</button>
                   </div>
@@ -838,6 +908,7 @@
       <div id="modal-book-body" class="modal-body"></div>
       <div class="barcode-preview-wrap" id="modal-barcode-box"></div>
       <div class="modal-footer">
+        <button type="button" class="btn btn-danger-outline" id="btn-modal-delete">Delete Book</button>
         <button type="button" class="btn btn-ghost" id="btn-modal-print-label">Print Barcode Label</button>
         <button type="button" class="btn btn-secondary" id="btn-modal-duplicate">Duplicate as New Entry</button>
         <button type="button" class="btn btn-primary" id="btn-modal-edit">Edit Record</button>

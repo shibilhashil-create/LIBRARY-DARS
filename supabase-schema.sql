@@ -9,11 +9,15 @@ create table if not exists public.library_books (
   letter_category text not null default '',
   author text not null,
   publisher text not null default '',
+  cover_url text not null default '',
   copies integer not null default 1,
   verified boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.library_books
+  add column if not exists cover_url text not null default '';
 
 create table if not exists public.library_members (
   id text primary key,
@@ -72,3 +76,42 @@ create policy "Allow anon access to library_loans"
   to anon, authenticated
   using (true)
   with check (true);
+
+-- Public Storage bucket & RLS policies for Book Cover Photos
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'book-covers',
+  'book-covers',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+)
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public read book covers" on storage.objects;
+create policy "Public read book covers"
+  on storage.objects for select
+  to anon, authenticated
+  using (bucket_id = 'book-covers');
+
+drop policy if exists "Allow upload book covers" on storage.objects;
+create policy "Allow upload book covers"
+  on storage.objects for insert
+  to anon, authenticated
+  with check (bucket_id = 'book-covers');
+
+drop policy if exists "Allow update book covers" on storage.objects;
+create policy "Allow update book covers"
+  on storage.objects for update
+  to anon, authenticated
+  using (bucket_id = 'book-covers')
+  with check (bucket_id = 'book-covers');
+
+drop policy if exists "Allow delete book covers" on storage.objects;
+create policy "Allow delete book covers"
+  on storage.objects for delete
+  to anon, authenticated
+  using (bucket_id = 'book-covers');

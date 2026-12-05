@@ -4,17 +4,25 @@
   const STORAGE_KEY = "foliodesk_library_v1";
   const THEME_STORAGE_KEY = "foliodesk_theme_v2";
   const SUPABASE_STORAGE_KEY = "foliodesk_supabase_v1";
+  const AUTH_SESSION_KEY = "foliodesk_auth_session_v1";
   const VALID_THEMES = ["violet", "midnight", "sapphire", "burgundy", "emerald"];
+
+  const COVER_BUCKET = "book-covers";
 
   const state = {
     books: [],
     members: [],
     loans: [],
     verifiedBookIds: [],
+    selectedBookIds: [],
     darsMembersSeeded: false,
+    authMode: "signin",
+    authSession: null,
+    pendingCoverFile: null,
+    pendingCoverPreviewUrl: "",
     sort: { key: "accessionNo", dir: "asc" },
     activeModalBookId: null,
-    supabase: { url: "", key: "", connected: false },
+    supabase: { url: "", key: "", connected: false, hasCoverColumn: false },
   };
 
   // ---------- Utilities ----------
@@ -191,13 +199,96 @@
   }
 
   // ---------- Book Entry & Catalog ----------
+  function isSafeImageUrl(url) {
+    const val = String(url || "").trim();
+    return /^(https?:\/\/|blob:|data:image\/)/i.test(val);
+  }
+
+  function clearPendingCoverFile() {
+    if (state.pendingCoverPreviewUrl && state.pendingCoverPreviewUrl.startsWith("blob:")) {
+      try {
+        URL.revokeObjectURL(state.pendingCoverPreviewUrl);
+      } catch (_) {}
+    }
+    state.pendingCoverFile = null;
+    state.pendingCoverPreviewUrl = "";
+    const fileInput = $("book-cover-file");
+    if (fileInput) fileInput.value = "";
+  }
+
+  function setCoverPreview(src) {
+    const img = $("book-cover-preview-img");
+    const placeholder = $("book-cover-placeholder");
+    const removeBtn = $("btn-remove-cover");
+    const chooseBtn = $("btn-choose-cover");
+    const safeSrc = isSafeImageUrl(src) ? String(src).trim() : "";
+
+    if (img && placeholder) {
+      if (safeSrc) {
+        img.src = safeSrc;
+        img.hidden = false;
+        placeholder.hidden = true;
+      } else {
+        img.removeAttribute("src");
+        img.hidden = true;
+        placeholder.hidden = false;
+      }
+    }
+    if (removeBtn) removeBtn.hidden = !safeSrc;
+    if (chooseBtn) chooseBtn.textContent = safeSrc ? "Change Photo" : "Upload Photo";
+  }
+
+  function resizeCoverImageFile(file) {
+    if (!file || file.type === "image/gif") return Promise.resolve(file);
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onerror = () => resolve(file);
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => resolve(file);
+        img.onload = () => {
+          try {
+            const maxDim = 800;
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const targetW = Math.max(1, Math.round(img.width * scale));
+            const targetH = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement("canvas");
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              resolve(file);
+              return;
+            }
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, targetW, targetH);
+            ctx.drawImage(img, 0, 0, targetW, targetH);
+            canvas.toBlob(
+              (blob) => resolve(blob && blob.size > 0 ? blob : file),
+              "image/jpeg",
+              0.84
+            );
+          } catch (_) {
+            resolve(file);
+          }
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function resetBookForm({ keepRapidFocus = false } = {}) {
     const form = $("book-form");
     form.reset();
+    clearPendingCoverFile();
+    $("book-cover-url").value = "";
+    setCoverPreview("");
     $("book-edit-id").value = "";
     $("form-heading").textContent = "New Book Entry";
     $("btn-save-book").textContent = "Save Book Record";
     $("btn-cancel-edit").hidden = true;
+    $("btn-delete-editing-book").hidden = true;
     showError($("book-form-error"), "");
 
     $("book-accession").value = nextCode(state.books, "accessionNo", "LIB", 4);
@@ -243,7 +334,7 @@
     const formSelect = $("book-letter-category");
     if (formSelect && formSelect.options.length <= 1) {
       formSelect.innerHTML =
-        `<option value="">-- Select Section --</option>` +
+        `<option value="">Select Section</option>` +
         LETTER_CATEGORIES.map((c) => {
           const sName = SECTION_NAME_BY_CODE[c];
           return `<option value="${c}">${sName ? `${c} — ${escapeHtml(sName)}` : c}</option>`;
@@ -289,10 +380,14 @@
     $("book-category").value = resolvedName;
     $("book-author").value = book.author || "";
     $("book-publisher").value = book.publisher || "";
+    clearPendingCoverFile();
+    $("book-cover-url").value = book.coverUrl || "";
+    setCoverPreview(book.coverUrl || "");
 
     $("form-heading").textContent = `Edit: ${book.accessionNo}`;
     $("btn-save-book").textContent = "Update Record";
     $("btn-cancel-edit").hidden = false;
+    $("btn-delete-editing-book").hidden = false;
     showError($("book-form-error"), "");
 
     document.querySelector('.nav-tab[data-tab="catalog"]').click();
@@ -308,6 +403,7 @@
     $("form-heading").textContent = "New Book Entry (Duplicated)";
     $("btn-save-book").textContent = "Save Book Record";
     $("btn-cancel-edit").hidden = true;
+    $("btn-delete-editing-book").hidden = true;
     showToast("Loaded fields as a new entry with next Book Number.");
   }
 
@@ -322,6 +418,7 @@
     const letterCategory = $("book-letter-category").value;
     const author = $("book-author").value.trim();
     const publisher = $("book-publisher").value.trim();
+    let coverUrl = $("book-cover-url").value.trim();
 
     if (!accessionNo) {
       showError(errBox, "Book Number is required.");
@@ -338,9 +435,9 @@
       $("book-category").focus();
       return;
     }
-    if (!author) {
-      showError(errBox, "Author is required.");
-      $("book-author").focus();
+    if (coverUrl && !isSafeImageUrl(coverUrl)) {
+      showError(errBox, "Cover Photo URL must start with http:// or https://.");
+      $("book-cover-url").focus();
       return;
     }
 
@@ -356,13 +453,17 @@
     const saveBtn = $("btn-save-book");
     const prevBtnText = saveBtn.textContent;
     saveBtn.disabled = true;
-    saveBtn.textContent = "Saving...";
+    saveBtn.textContent = state.pendingCoverFile ? "Uploading Cover..." : "Saving...";
     showError(errBox, "");
 
     try {
       if (editId) {
         const idx = state.books.findIndex((b) => b.id === editId);
         if (idx !== -1) {
+          const prevCoverUrl = state.books[idx].coverUrl || "";
+          if (state.pendingCoverFile) {
+            coverUrl = await uploadBookCoverToStorage(editId, state.pendingCoverFile);
+          }
           const updatedBook = {
             ...state.books[idx],
             accessionNo,
@@ -371,10 +472,14 @@
             letterCategory,
             author,
             publisher,
+            coverUrl,
             copies: Math.max(1, Number(state.books[idx].copies) || 1),
             updatedAt: new Date().toISOString(),
           };
           await sbUpsertBook(updatedBook);
+          if (prevCoverUrl && prevCoverUrl !== coverUrl) {
+            deleteBookCoverFromStorage(prevCoverUrl);
+          }
           state.books[idx] = updatedBook;
           saveState();
           renderAll();
@@ -384,14 +489,20 @@
         return;
       }
 
+      const newId = uid("bk");
+      if (state.pendingCoverFile) {
+        coverUrl = await uploadBookCoverToStorage(newId, state.pendingCoverFile);
+      }
+
       const newBook = {
-        id: uid("bk"),
+        id: newId,
         accessionNo,
         title,
         category,
         letterCategory,
         author,
         publisher,
+        coverUrl,
         copies: 1,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -411,30 +522,112 @@
     }
   }
 
-  async function deleteBook(bookId) {
-    const book = state.books.find((b) => b.id === bookId);
-    if (!book) return;
-    const activeLoans = getActiveLoansForBook(bookId);
-    if (activeLoans > 0) {
-      showToast("Cannot delete a book while copies are issued out.");
-      return;
+  function updateCatalogSelectionUi(filteredList = getFilteredSortedBooks()) {
+    const validIds = new Set(state.books.map((b) => b.id));
+    state.selectedBookIds = state.selectedBookIds.filter((id) => validIds.has(id));
+    const selectedSet = new Set(state.selectedBookIds);
+
+    const delSelBtn = $("btn-delete-selected-books");
+    const selCountEl = $("selected-books-count");
+    const delAllBtn = $("btn-delete-all-books");
+    const selectAllCb = $("catalog-select-all");
+
+    if (selCountEl) selCountEl.textContent = String(selectedSet.size);
+    if (delSelBtn) delSelBtn.hidden = selectedSet.size === 0;
+    if (delAllBtn) delAllBtn.disabled = state.books.length === 0;
+
+    if (selectAllCb) {
+      if (filteredList.length === 0) {
+        selectAllCb.checked = false;
+        selectAllCb.indeterminate = false;
+        selectAllCb.disabled = true;
+      } else {
+        const visibleSelected = filteredList.filter((b) => selectedSet.has(b.id)).length;
+        selectAllCb.disabled = false;
+        selectAllCb.checked = visibleSelected === filteredList.length;
+        selectAllCb.indeterminate = visibleSelected > 0 && visibleSelected < filteredList.length;
+      }
     }
-    if (!confirm(`Delete "${book.title}" (${book.accessionNo}) from Supabase?`)) return;
+  }
+
+  async function deleteBooksByIds(bookIds, { deleteAll = false } = {}) {
+    const validIdSet = new Set(state.books.map((b) => b.id));
+    const targetIds = Array.from(new Set(bookIds)).filter((id) => validIdSet.has(id));
+    if (targetIds.length === 0) return false;
+
+    const targetSet = new Set(targetIds);
+    const activeLoansCount = state.loans.filter(
+      (l) => !l.returnedAt && targetSet.has(l.bookId)
+    ).length;
+
+    let promptMsg = "";
+    if (targetIds.length === 1) {
+      const book = state.books.find((b) => b.id === targetIds[0]);
+      promptMsg = activeLoansCount > 0
+        ? `"${book.title}" (${book.accessionNo}) has ${activeLoansCount} active loan(s). Delete this book and its loan history from Supabase?`
+        : `Delete "${book.title}" (${book.accessionNo}) from Supabase?`;
+    } else if (deleteAll || targetIds.length === state.books.length) {
+      promptMsg = activeLoansCount > 0
+        ? `Delete ALL ${targetIds.length} book records and ${activeLoansCount} active loan(s) from Supabase? Members will stay intact.`
+        : `Delete ALL ${targetIds.length} book records from Supabase? Members will stay intact.`;
+    } else {
+      promptMsg = activeLoansCount > 0
+        ? `Delete ${targetIds.length} selected book record(s) and ${activeLoansCount} active loan(s) from Supabase?`
+        : `Delete ${targetIds.length} selected book record(s) from Supabase?`;
+    }
+
+    if (!confirm(promptMsg)) return false;
 
     try {
-      await sbDeleteRecord("library_books", bookId);
-      state.books = state.books.filter((b) => b.id !== bookId);
-      state.loans = state.loans.filter((l) => l.bookId !== bookId);
-      state.verifiedBookIds = state.verifiedBookIds.filter((id) => id !== bookId);
-      if ($("book-edit-id").value === bookId) {
+      updateCloudStatusUi("syncing", "Deleting...");
+      const deletedCoverUrls = state.books
+        .filter((b) => targetSet.has(b.id) && b.coverUrl)
+        .map((b) => b.coverUrl);
+
+      if (deleteAll || targetIds.length === state.books.length) {
+        await sbRequest("library_books?id=neq.__none__", { method: "DELETE" });
+      } else {
+        for (let i = 0; i < targetIds.length; i += 50) {
+          const chunk = targetIds.slice(i, i + 50).map((id) => encodeURIComponent(id)).join(",");
+          await sbRequest(`library_books?id=in.(${chunk})`, { method: "DELETE" });
+        }
+      }
+
+      if (deletedCoverUrls.length > 0) {
+        Promise.allSettled(deletedCoverUrls.map((u) => deleteBookCoverFromStorage(u)));
+      }
+
+      state.books = state.books.filter((b) => !targetSet.has(b.id));
+      state.loans = state.loans.filter((l) => !targetSet.has(l.bookId));
+      state.verifiedBookIds = state.verifiedBookIds.filter((id) => !targetSet.has(id));
+      state.selectedBookIds = state.selectedBookIds.filter((id) => !targetSet.has(id));
+
+      if (targetSet.has($("book-edit-id").value)) {
         resetBookForm();
       }
+      if (targetSet.has(state.activeModalBookId)) {
+        state.activeModalBookId = null;
+        if ($("book-detail-modal").open) $("book-detail-modal").close();
+      }
+
       saveState();
       renderAll();
-      showToast(`Deleted "${book.title}" from Supabase`);
+      updateCloudStatusUi("connected", "Supabase Live");
+      showToast(
+        targetIds.length === 1
+          ? "Book record deleted from Supabase."
+          : `Deleted ${targetIds.length} book records from Supabase.`
+      );
+      return true;
     } catch (err) {
+      updateCloudStatusUi("error", "Supabase Error");
       showToast(`Delete failed: ${err.message}`);
+      return false;
     }
+  }
+
+  async function deleteBook(bookId) {
+    return deleteBooksByIds([bookId]);
   }
 
   function renderCategoryFilterOptions() {
@@ -516,10 +709,13 @@
     if (list.length === 0) {
       tbody.innerHTML = "";
       empty.hidden = false;
+      updateCatalogSelectionUi(list);
+      renderDashboardShowcase(list);
       return;
     }
 
     empty.hidden = true;
+    const selectedSet = new Set(state.selectedBookIds);
     tbody.innerHTML = list
       .map((book) => {
         const avail = getAvailableCopies(book);
@@ -531,11 +727,17 @@
 
         return `
           <tr>
+            <td class="checkbox-col">
+              <input type="checkbox" class="table-check book-select-checkbox" data-book-select-id="${escapeHtml(book.id)}" ${selectedSet.has(book.id) ? "checked" : ""} aria-label="Select ${escapeHtml(book.title)}" />
+            </td>
             <td><span class="mono">${escapeHtml(book.accessionNo)}</span></td>
             <td>
-              <div class="cell-title" data-action="view" data-id="${escapeHtml(book.id)}">${escapeHtml(book.title)}</div>
+              <div class="table-book-cell">
+                ${isSafeImageUrl(book.coverUrl) ? `<img class="table-cover-thumb" src="${escapeHtml(book.coverUrl)}" alt="" loading="lazy" data-action="view" data-id="${escapeHtml(book.id)}" />` : ""}
+                <div class="cell-title" data-action="view" data-id="${escapeHtml(book.id)}">${escapeHtml(book.title)}</div>
+              </div>
             </td>
-            <td>${escapeHtml(book.author)}</td>
+            <td>${escapeHtml(book.author || "—")}</td>
             <td>${escapeHtml(book.publisher || "—")}</td>
             <td>${book.letterCategory ? `<span class="pill pill-neutral mono">${escapeHtml(book.letterCategory)}</span>` : `<span class="cell-sub">—</span>`}</td>
             <td><span class="pill pill-neutral">${escapeHtml(book.category)}</span></td>
@@ -551,6 +753,7 @@
       })
       .join("");
 
+    updateCatalogSelectionUi(list);
     renderDashboardShowcase(list);
   }
 
@@ -601,14 +804,16 @@
             const avail = getAvailableCopies(book);
             const gradient = getPaletteForText(book.category || book.title);
             const badge = book.letterCategory ? `Cat ${escapeHtml(book.letterCategory)}` : escapeHtml(book.category);
+            const hasCover = isSafeImageUrl(book.coverUrl);
             return `
               <div class="cover-tile" data-showcase-view="${escapeHtml(book.id)}" title="${escapeHtml(book.title)}">
-                <div class="cover-spine" style="background:${gradient}">
+                <div class="cover-spine${hasCover ? " has-photo" : ""}" style="background:${gradient}">
+                  ${hasCover ? `<img class="cover-img" src="${escapeHtml(book.coverUrl)}" alt="${escapeHtml(book.title)}" loading="lazy" />` : ""}
                   <span class="cover-code">${escapeHtml(book.accessionNo)}</span>
                   <span class="cover-cat">${badge}</span>
                 </div>
                 <div class="cover-title">${escapeHtml(book.title)}</div>
-                <div class="cover-author">${escapeHtml(book.author)}</div>
+                <div class="cover-author">${escapeHtml(book.author || `Section ${book.letterCategory || "A"}`)}</div>
                 <span class="pill ${avail > 0 ? "pill-green" : "pill-amber"}">${avail > 0 ? "Available" : "Issued"}</span>
               </div>
             `;
@@ -653,12 +858,13 @@
         recentList.innerHTML = latest
           .map((book) => {
             const bg = getPaletteForText(book.accessionNo);
+            const hasCover = isSafeImageUrl(book.coverUrl);
             return `
               <div class="recent-item" data-recent-view="${escapeHtml(book.id)}">
-                <div class="recent-badge" style="background:${bg}">${escapeHtml(book.letterCategory || book.accessionNo.slice(-2))}</div>
+                <div class="recent-badge${hasCover ? " has-photo" : ""}" style="background:${bg}">${hasCover ? `<img src="${escapeHtml(book.coverUrl)}" alt="" loading="lazy" />` : escapeHtml(book.letterCategory || book.accessionNo.slice(-2))}</div>
                 <div class="recent-info">
                   <div class="recent-title">${escapeHtml(book.title)}</div>
-                  <div class="recent-sub">${escapeHtml(book.accessionNo)} &middot; ${escapeHtml(book.author)}</div>
+                  <div class="recent-sub">${escapeHtml(book.accessionNo)}${book.author ? ` &middot; ${escapeHtml(book.author)}` : ""}</div>
                 </div>
               </div>
             `;
@@ -723,17 +929,26 @@
       ["Book Name", book.title],
       ["Section", book.letterCategory || "—"],
       ["Section Name", book.category],
-      ["Author", book.author],
+      ["Author", book.author || "—"],
       ["Publisher", book.publisher || "—"],
       ["Status", avail > 0 ? `Available (${avail}/${total})` : "Issued Out"],
     ];
 
-    $("modal-book-body").innerHTML = `<div class="detail-grid">${fields
+    const gridHtml = `<div class="detail-grid">${fields
       .map(
         ([k, v]) =>
           `<div class="detail-label">${escapeHtml(k)}</div><div class="detail-value">${escapeHtml(v)}</div>`
       )
       .join("")}</div>`;
+
+    $("modal-book-body").innerHTML = isSafeImageUrl(book.coverUrl)
+      ? `<div class="modal-book-hero">
+           <div class="modal-cover-frame">
+             <img src="${escapeHtml(book.coverUrl)}" alt="${escapeHtml(book.title)} cover" />
+           </div>
+           ${gridHtml}
+         </div>`
+      : gridHtml;
 
     const svg = generateCode39Svg(book.accessionNo);
     $("modal-barcode-box").innerHTML = `
@@ -1136,6 +1351,7 @@
     { key: "letterCategory", label: "Category" },
     { key: "author", label: "Author" },
     { key: "publisher", label: "Publisher" },
+    { key: "coverUrl", label: "Cover URL" },
   ];
 
   function csvEscape(val) {
@@ -1285,12 +1501,14 @@
             ? get("category", "letter category", "category (a-y)")
             : get("letter category", "category (a-y)");
 
+          const rawCover = get("cover url", "coverurl", "cover_url", "cover");
           toAdd.push({
             id: uid("bk"),
             accessionNo,
             title,
             author,
             publisher: get("publisher"),
+            coverUrl: isSafeImageUrl(rawCover) ? rawCover : "",
             category: get("book section", "booksection", "subject") || (!hasBookSection ? get("category") : "") || "General",
             letterCategory: LETTER_CATEGORIES.includes(letterCategory.toUpperCase()) ? letterCategory.toUpperCase() : "",
             copies: 1,
@@ -1809,8 +2027,13 @@
               </label>
             </td>
             <td><span class="mono">${escapeHtml(book.accessionNo)}</span></td>
-            <td><div class="cell-title" data-checkup-view="${escapeHtml(book.id)}">${escapeHtml(book.title)}</div></td>
-            <td>${escapeHtml(book.author)}</td>
+            <td>
+              <div class="table-book-cell">
+                ${isSafeImageUrl(book.coverUrl) ? `<img class="table-cover-thumb" src="${escapeHtml(book.coverUrl)}" alt="" loading="lazy" data-checkup-view="${escapeHtml(book.id)}" />` : ""}
+                <div class="cell-title" data-checkup-view="${escapeHtml(book.id)}">${escapeHtml(book.title)}</div>
+              </div>
+            </td>
+            <td>${escapeHtml(book.author || "—")}</td>
             <td>${escapeHtml(book.publisher || "—")}</td>
             <td>${book.letterCategory ? `<span class="pill pill-neutral mono">${escapeHtml(book.letterCategory)}</span>` : `<span class="cell-sub">—</span>`}</td>
             <td><span class="pill pill-neutral">${escapeHtml(book.category)}</span></td>
@@ -1852,11 +2075,15 @@ create table if not exists public.library_books (
   letter_category text not null default '',
   author text not null,
   publisher text not null default '',
+  cover_url text not null default '',
   copies integer not null default 1,
   verified boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.library_books
+  add column if not exists cover_url text not null default '';
 
 create table if not exists public.library_members (
   id text primary key,
@@ -1902,7 +2129,23 @@ begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'library_loans' and policyname = 'Allow anon access to library_loans') then
     create policy "Allow anon access to library_loans" on public.library_loans for all to anon, authenticated using (true) with check (true);
   end if;
-end $$;`;
+end $$;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('book-covers', 'book-covers', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public read book covers" on storage.objects;
+create policy "Public read book covers" on storage.objects for select to anon, authenticated using (bucket_id = 'book-covers');
+drop policy if exists "Allow upload book covers" on storage.objects;
+create policy "Allow upload book covers" on storage.objects for insert to anon, authenticated with check (bucket_id = 'book-covers');
+drop policy if exists "Allow update book covers" on storage.objects;
+create policy "Allow update book covers" on storage.objects for update to anon, authenticated using (bucket_id = 'book-covers') with check (bucket_id = 'book-covers');
+drop policy if exists "Allow delete book covers" on storage.objects;
+create policy "Allow delete book covers" on storage.objects for delete to anon, authenticated using (bucket_id = 'book-covers');`;
 
   const DEFAULT_SUPABASE_CONFIG = {
     url: "https://clzrukxpxktxjvsnjtzr.supabase.co",
@@ -1965,7 +2208,7 @@ end $$;`;
   }
 
   function bookToRow(b) {
-    return {
+    const row = {
       id: b.id,
       accession_no: b.accessionNo,
       title: b.title,
@@ -1978,6 +2221,10 @@ end $$;`;
       created_at: b.createdAt || new Date().toISOString(),
       updated_at: b.updatedAt || new Date().toISOString(),
     };
+    if (state.supabase.hasCoverColumn || b.coverUrl) {
+      row.cover_url = b.coverUrl || "";
+    }
+    return row;
   }
 
   function rowToBook(r) {
@@ -1989,6 +2236,7 @@ end $$;`;
       letterCategory: r.letter_category || "",
       author: r.author,
       publisher: r.publisher || "",
+      coverUrl: r.cover_url || "",
       copies: Math.max(1, Number(r.copies) || 1),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
@@ -2047,16 +2295,20 @@ end $$;`;
     };
   }
 
+  function buildSupabaseHeaders(extra = {}, bearerOverride = "") {
+    const { key } = state.supabase;
+    const headers = { apikey: key, ...extra };
+    const token = bearerOverride || state.authSession?.accessToken || (!key.startsWith("sb_") ? key : "");
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    return headers;
+  }
+
   async function sbRequest(path, { method = "GET", body = null, prefer = "" } = {}) {
     const { url, key } = state.supabase;
     if (!url || !key) throw new Error("Supabase URL and Key are required.");
-    const headers = {
-      apikey: key,
-      "Content-Type": "application/json",
-    };
-    if (!key.startsWith("sb_")) {
-      headers.Authorization = `Bearer ${key}`;
-    }
+    const headers = buildSupabaseHeaders({ "Content-Type": "application/json" });
     if (prefer) headers.Prefer = prefer;
 
     const res = await fetch(`${url}/rest/v1/${path}`, {
@@ -2079,6 +2331,357 @@ end $$;`;
     return text ? JSON.parse(text) : null;
   }
 
+  async function sbAuthRequest(path, { method = "POST", body = null, bearer = "" } = {}) {
+    const { url, key } = state.supabase;
+    if (!url || !key) throw new Error("Supabase URL and Key are required.");
+    const headers = buildSupabaseHeaders({ "Content-Type": "application/json" }, bearer);
+
+    const res = await fetch(`${url}/auth/v1/${path}`, {
+      method,
+      headers,
+      body: body !== null ? JSON.stringify(body) : undefined,
+    });
+
+    const text = await res.text();
+    let payload = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch (_) {}
+
+    if (!res.ok) {
+      const msg =
+        payload?.msg ||
+        payload?.error_description ||
+        payload?.message ||
+        payload?.error ||
+        `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return payload;
+  }
+
+  function saveAuthSession(rawSession) {
+    if (!rawSession || !rawSession.access_token) return null;
+    const expiresAt = rawSession.expires_at
+      ? Number(rawSession.expires_at) * 1000
+      : Date.now() + (Number(rawSession.expires_in) || 3600) * 1000;
+    const session = {
+      accessToken: rawSession.access_token,
+      refreshToken: rawSession.refresh_token || "",
+      expiresAt,
+      user: {
+        id: rawSession.user?.id || "",
+        email: rawSession.user?.email || "",
+      },
+    };
+    state.authSession = session;
+    try {
+      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+    } catch (_) {}
+    return session;
+  }
+
+  function loadStoredAuthSession() {
+    try {
+      const raw = localStorage.getItem(AUTH_SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.accessToken ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function clearAuthSession() {
+    state.authSession = null;
+    try {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+    } catch (_) {}
+  }
+
+  function setAuthMessage(box, text) {
+    if (!box) return;
+    if (!text) {
+      box.textContent = "";
+      box.hidden = true;
+    } else {
+      box.textContent = text;
+      box.hidden = false;
+    }
+  }
+
+  function setAuthMode(mode) {
+    state.authMode = mode === "signup" ? "signup" : "signin";
+    const isSignup = state.authMode === "signup";
+    $("auth-tab-signin").classList.toggle("active", !isSignup);
+    $("auth-tab-signin").setAttribute("aria-selected", String(!isSignup));
+    $("auth-tab-signup").classList.toggle("active", isSignup);
+    $("auth-tab-signup").setAttribute("aria-selected", String(isSignup));
+    $("btn-auth-submit").textContent = isSignup ? "Create Account" : "Sign In";
+    $("auth-password").setAttribute("autocomplete", isSignup ? "new-password" : "current-password");
+    $("auth-subtitle").textContent = isSignup
+      ? "Library Organizer · Create Librarian Gmail Account"
+      : "Library Organizer · Sign in with Gmail";
+    setAuthMessage($("auth-error"), "");
+    setAuthMessage($("auth-info"), "");
+  }
+
+  function showLoginScreen() {
+    $("auth-screen").hidden = false;
+    $("dashboard-shell").hidden = true;
+    $("btn-logout").hidden = true;
+    $("auth-user-email").textContent = "Madinul Uloom Dars";
+    $("auth-user-avatar").textContent = "MU";
+    state.books = [];
+    state.members = [];
+    state.loans = [];
+    state.verifiedBookIds = [];
+    state.selectedBookIds = [];
+    renderAll();
+    $("auth-email")?.focus();
+  }
+
+  async function enterDashboard(session) {
+    state.authSession = session;
+    const email = session?.user?.email || "Signed In";
+    $("auth-user-email").textContent = email;
+    $("auth-user-avatar").textContent = email.slice(0, 1).toUpperCase() || "U";
+    $("btn-logout").hidden = false;
+    $("auth-screen").hidden = true;
+    $("dashboard-shell").hidden = false;
+    await pullFromSupabase({ silent: true });
+  }
+
+  async function resolveAuthRedirectHash() {
+    const hash = window.location.hash || "";
+    if (!hash.includes("access_token=")) return null;
+    const params = new URLSearchParams(hash.replace(/^#/, ""));
+    const accessToken = params.get("access_token");
+    const refreshToken = params.get("refresh_token") || "";
+    const expiresIn = Number(params.get("expires_in")) || 3600;
+    if (!accessToken) return null;
+
+    try {
+      const user = await sbAuthRequest("user", { method: "GET", bearer: accessToken });
+      const saved = saveAuthSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        expires_in: expiresIn,
+        user,
+      });
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      return saved;
+    } catch (_) {
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      return null;
+    }
+  }
+
+  async function ensureValidAuthSession() {
+    const fromHash = await resolveAuthRedirectHash();
+    if (fromHash) return fromHash;
+
+    const stored = loadStoredAuthSession();
+    if (!stored) return null;
+
+    if (stored.expiresAt && Date.now() < stored.expiresAt - 60000) {
+      try {
+        const user = await sbAuthRequest("user", { method: "GET", bearer: stored.accessToken });
+        stored.user = { id: user.id || stored.user?.id || "", email: user.email || stored.user?.email || "" };
+        state.authSession = stored;
+        return stored;
+      } catch (_) {
+        // Fall through to refresh token
+      }
+    }
+
+    if (stored.refreshToken) {
+      try {
+        const refreshed = await sbAuthRequest("token?grant_type=refresh_token", {
+          method: "POST",
+          body: { refresh_token: stored.refreshToken },
+        });
+        return saveAuthSession(refreshed);
+      } catch (_) {
+        clearAuthSession();
+        return null;
+      }
+    }
+
+    clearAuthSession();
+    return null;
+  }
+
+  async function handleAuthSubmit(e) {
+    e.preventDefault();
+    const errBox = $("auth-error");
+    const infoBox = $("auth-info");
+    const email = $("auth-email").value.trim().toLowerCase();
+    const password = $("auth-password").value;
+
+    setAuthMessage(errBox, "");
+    setAuthMessage(infoBox, "");
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthMessage(errBox, "Enter a valid Gmail / email address.");
+      $("auth-email").focus();
+      return;
+    }
+    if (!password) {
+      setAuthMessage(errBox, "Password is required.");
+      $("auth-password").focus();
+      return;
+    }
+    if (state.authMode === "signup" && password.length < 6) {
+      setAuthMessage(errBox, "Password must be at least 6 characters.");
+      $("auth-password").focus();
+      return;
+    }
+
+    const submitBtn = $("btn-auth-submit");
+    submitBtn.disabled = true;
+    submitBtn.textContent = state.authMode === "signup" ? "Creating Account..." : "Signing In...";
+
+    try {
+      if (state.authMode === "signup") {
+        const data = await sbAuthRequest("signup", {
+          method: "POST",
+          body: {
+            email,
+            password,
+            options: {
+              emailRedirectTo: window.location.origin + window.location.pathname,
+            },
+          },
+        });
+        if (data?.access_token) {
+          const session = saveAuthSession(data);
+          $("auth-password").value = "";
+          await enterDashboard(session);
+          showToast(`Signed in as ${email}`);
+        } else {
+          setAuthMode("signin");
+          $("auth-email").value = email;
+          $("auth-password").value = "";
+          setAuthMessage(
+            $("auth-info"),
+            `Account created for ${email}. Confirm via the email link sent to your Gmail, then Sign In.`
+          );
+        }
+        return;
+      }
+
+      const data = await sbAuthRequest("token?grant_type=password", {
+        method: "POST",
+        body: { email, password },
+      });
+      const session = saveAuthSession(data);
+      if (!session) throw new Error("No active session returned by Supabase Auth.");
+      $("auth-password").value = "";
+      await enterDashboard(session);
+      showToast(`Signed in as ${session.user?.email || email}`);
+    } catch (err) {
+      setAuthMessage(errBox, err.message || "Authentication failed.");
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = state.authMode === "signup" ? "Create Account" : "Sign In";
+    }
+  }
+
+  async function handleForgotPassword() {
+    const errBox = $("auth-error");
+    const infoBox = $("auth-info");
+    const email = $("auth-email").value.trim().toLowerCase();
+    setAuthMessage(errBox, "");
+    setAuthMessage(infoBox, "");
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setAuthMessage(errBox, "Enter your Gmail address first to reset your password.");
+      $("auth-email").focus();
+      return;
+    }
+
+    try {
+      await sbAuthRequest("recover", {
+        method: "POST",
+        body: {
+          email,
+          redirect_to: window.location.origin + window.location.pathname,
+        },
+      });
+      setAuthMessage(infoBox, `Password reset link sent to ${email} (check your Gmail inbox/spam).`);
+    } catch (err) {
+      setAuthMessage(errBox, err.message || "Could not send password reset email.");
+    }
+  }
+
+  async function handleLogout() {
+    const token = state.authSession?.accessToken;
+    clearAuthSession();
+    $("auth-password").value = "";
+    showLoginScreen();
+    showToast("Signed out.");
+    if (token) {
+      try {
+        await sbAuthRequest("logout", { method: "POST", bearer: token });
+      } catch (_) {}
+    }
+  }
+
+  function extractCoverObjectPath(coverUrl) {
+    const cleanUrl = String(coverUrl || "").split("?")[0];
+    const marker = `/storage/v1/object/public/${COVER_BUCKET}/`;
+    const idx = cleanUrl.indexOf(marker);
+    return idx >= 0 ? cleanUrl.slice(idx + marker.length) : "";
+  }
+
+  async function uploadBookCoverToStorage(bookId, file) {
+    const { url, key } = state.supabase;
+    if (!url || !key) throw new Error("Supabase URL and Key are required.");
+    const blob = await resizeCoverImageFile(file);
+    const mime = blob.type || "image/jpeg";
+    const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
+    const objectName = `${bookId.replace(/[^a-zA-Z0-9_-]/g, "")}.${ext}`;
+
+    const headers = buildSupabaseHeaders({
+      "Content-Type": mime,
+      "x-upsert": "true",
+    });
+
+    const res = await fetch(`${url}/storage/v1/object/${COVER_BUCKET}/${objectName}`, {
+      method: "POST",
+      headers,
+      body: blob,
+    });
+
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const err = await res.json();
+        detail = err.message || err.error || detail;
+      } catch (_) {}
+      throw new Error(`Cover upload failed (${detail}). Run Setup SQL in Supabase Cloud to enable the book-covers bucket.`);
+    }
+
+    return `${url}/storage/v1/object/public/${COVER_BUCKET}/${objectName}?t=${Date.now()}`;
+  }
+
+  async function deleteBookCoverFromStorage(coverUrl) {
+    const objectPath = extractCoverObjectPath(coverUrl);
+    if (!objectPath) return;
+    const { url, key } = state.supabase;
+    if (!url || !key) return;
+    const headers = buildSupabaseHeaders();
+    try {
+      await fetch(`${url}/storage/v1/object/${COVER_BUCKET}/${objectPath}`, {
+        method: "DELETE",
+        headers,
+      });
+    } catch (_) {
+      // Best-effort cleanup
+    }
+  }
+
   async function pullFromSupabase({ silent = false } = {}) {
     if (!state.supabase.url || !state.supabase.key) return false;
     updateCloudStatusUi("syncing", "Loading...");
@@ -2089,6 +2692,10 @@ end $$;`;
         sbRequest("library_loans?select=*&order=created_at.desc"),
       ]);
 
+      state.supabase.hasCoverColumn =
+        Array.isArray(bookRows) &&
+        bookRows.length > 0 &&
+        Object.prototype.hasOwnProperty.call(bookRows[0], "cover_url");
       state.books = Array.isArray(bookRows) ? bookRows.map(rowToBook) : [];
       state.verifiedBookIds = Array.isArray(bookRows)
         ? bookRows.filter((r) => r.verified).map((r) => r.id)
@@ -2475,6 +3082,19 @@ end $$;`;
 
   // ---------- Event Wiring ----------
   function bindEvents() {
+    // Auth Screen & Logout
+    $("auth-tab-signin").addEventListener("click", () => setAuthMode("signin"));
+    $("auth-tab-signup").addEventListener("click", () => setAuthMode("signup"));
+    $("auth-form").addEventListener("submit", handleAuthSubmit);
+    $("btn-auth-forgot").addEventListener("click", handleForgotPassword);
+    $("btn-auth-toggle-pw").addEventListener("click", () => {
+      const pw = $("auth-password");
+      const show = pw.type === "password";
+      pw.type = show ? "text" : "password";
+      $("btn-auth-toggle-pw").textContent = show ? "Hide" : "Show";
+    });
+    $("btn-logout").addEventListener("click", handleLogout);
+
     setupTabs();
 
     $("book-form").addEventListener("submit", handleBookSubmit);
@@ -2501,6 +3121,38 @@ end $$;`;
       if (SECTION_CODE_BY_NAME[typed]) {
         $("book-letter-category").value = SECTION_CODE_BY_NAME[typed];
       }
+    });
+
+    $("btn-choose-cover").addEventListener("click", () => {
+      $("book-cover-file").click();
+    });
+    $("book-cover-file").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith("image/")) {
+        showToast("Please select an image file (JPG, PNG, or WebP).");
+        e.target.value = "";
+        return;
+      }
+      clearPendingCoverFile();
+      state.pendingCoverFile = file;
+      state.pendingCoverPreviewUrl = URL.createObjectURL(file);
+      $("book-cover-url").value = "";
+      setCoverPreview(state.pendingCoverPreviewUrl);
+    });
+    $("book-cover-url").addEventListener("input", () => {
+      const urlVal = $("book-cover-url").value.trim();
+      if (urlVal) {
+        clearPendingCoverFile();
+        setCoverPreview(urlVal);
+      } else if (!state.pendingCoverFile) {
+        setCoverPreview("");
+      }
+    });
+    $("btn-remove-cover").addEventListener("click", () => {
+      clearPendingCoverFile();
+      $("book-cover-url").value = "";
+      setCoverPreview("");
     });
 
     $("catalog-search").addEventListener("input", () => {
@@ -2535,7 +3187,46 @@ end $$;`;
       if (action === "delete") deleteBook(id);
     });
 
+    $("catalog-tbody").addEventListener("change", (e) => {
+      const cb = e.target.closest("[data-book-select-id]");
+      if (!cb) return;
+      const id = cb.dataset.bookSelectId;
+      if (cb.checked) {
+        if (!state.selectedBookIds.includes(id)) state.selectedBookIds.push(id);
+      } else {
+        state.selectedBookIds = state.selectedBookIds.filter((x) => x !== id);
+      }
+      updateCatalogSelectionUi();
+    });
+
+    $("catalog-select-all").addEventListener("change", (e) => {
+      const visibleIds = getFilteredSortedBooks().map((b) => b.id);
+      if (e.target.checked) {
+        state.selectedBookIds = Array.from(new Set([...state.selectedBookIds, ...visibleIds]));
+      } else {
+        const visibleSet = new Set(visibleIds);
+        state.selectedBookIds = state.selectedBookIds.filter((id) => !visibleSet.has(id));
+      }
+      renderCatalog();
+    });
+
+    $("btn-delete-selected-books").addEventListener("click", () => {
+      deleteBooksByIds(state.selectedBookIds);
+    });
+
+    $("btn-delete-all-books").addEventListener("click", () => {
+      deleteBooksByIds(state.books.map((b) => b.id), { deleteAll: true });
+    });
+
+    $("btn-delete-editing-book").addEventListener("click", () => {
+      const id = $("book-edit-id").value.trim();
+      if (id) deleteBook(id);
+    });
+
     $("btn-close-modal").addEventListener("click", () => $("book-detail-modal").close());
+    $("btn-modal-delete").addEventListener("click", () => {
+      if (state.activeModalBookId) deleteBook(state.activeModalBookId);
+    });
     $("btn-modal-print-label").addEventListener("click", () => {
       if (state.activeModalBookId) printBookBarcodeLabel(state.activeModalBookId);
     });
@@ -2826,13 +3517,23 @@ end $$;`;
   }
 
   // ---------- Init ----------
-  populateLetterCategorySelects();
-  loadTheme();
-  loadState();
-  loadSupabaseConfig();
-  bindEvents();
-  renderAll();
-  resetBookForm();
-  resetMemberForm();
-  pullFromSupabase({ silent: true });
+  async function bootstrapApp() {
+    populateLetterCategorySelects();
+    loadTheme();
+    loadState();
+    loadSupabaseConfig();
+    bindEvents();
+    renderAll();
+    resetBookForm();
+    resetMemberForm();
+
+    const session = await ensureValidAuthSession();
+    if (session) {
+      await enterDashboard(session);
+    } else {
+      showLoginScreen();
+    }
+  }
+
+  bootstrapApp();
 })();
