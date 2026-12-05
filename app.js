@@ -4,7 +4,8 @@
   const STORAGE_KEY = "foliodesk_library_v1";
   const THEME_STORAGE_KEY = "foliodesk_theme_v2";
   const SUPABASE_STORAGE_KEY = "foliodesk_supabase_v1";
-  const AUTH_SESSION_KEY = "foliodesk_auth_session_v1";
+  const LEGACY_AUTH_SESSION_KEY = "foliodesk_auth_session_v1";
+  const PIN_SESSION_KEY = "foliodesk_pin_session_v1";
   const VALID_THEMES = ["violet", "midnight", "sapphire", "burgundy", "emerald"];
 
   const COVER_BUCKET = "book-covers";
@@ -16,8 +17,7 @@
     verifiedBookIds: [],
     selectedBookIds: [],
     darsMembersSeeded: false,
-    authMode: "signin",
-    authSession: null,
+    unlocked: false,
     pendingCoverFile: null,
     pendingCoverPreviewUrl: "",
     sort: { key: "accessionNo", dir: "asc" },
@@ -2295,12 +2295,11 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     };
   }
 
-  function buildSupabaseHeaders(extra = {}, bearerOverride = "") {
+  function buildSupabaseHeaders(extra = {}) {
     const { key } = state.supabase;
     const headers = { apikey: key, ...extra };
-    const token = bearerOverride || state.authSession?.accessToken || (!key.startsWith("sb_") ? key : "");
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+    if (!key.startsWith("sb_")) {
+      headers.Authorization = `Bearer ${key}`;
     }
     return headers;
   }
@@ -2331,301 +2330,165 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     return text ? JSON.parse(text) : null;
   }
 
-  async function sbAuthRequest(path, { method = "POST", body = null, bearer = "" } = {}) {
-    const { url, key } = state.supabase;
-    if (!url || !key) throw new Error("Supabase URL and Key are required.");
-    const headers = buildSupabaseHeaders({ "Content-Type": "application/json" }, bearer);
+  const PIN_SALT = "mudars-pin-2026";
+  const PIN_HASH = "e0b404efe1a62a50c49bee4f03c482fea4995b045434521051fd8fe4573b02cb";
 
-    const res = await fetch(`${url}/auth/v1/${path}`, {
-      method,
-      headers,
-      body: body !== null ? JSON.stringify(body) : undefined,
-    });
-
-    const text = await res.text();
-    let payload = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch (_) {}
-
-    if (!res.ok) {
-      const msg =
-        payload?.msg ||
-        payload?.error_description ||
-        payload?.message ||
-        payload?.error ||
-        `HTTP ${res.status}`;
-      throw new Error(msg);
+  async function sha256Hex(message) {
+    const bytes = new TextEncoder().encode(message);
+    if (window.crypto && window.crypto.subtle) {
+      const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
     }
-    return payload;
+    // Pure-JS SHA-256 fallback when crypto.subtle is unavailable (e.g. non-HTTPS LAN)
+    const K = [
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    const H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const len = bytes.length;
+    const bitLen = len * 8;
+    const padLen = ((len + 9 + 63) & ~63);
+    const padded = new Uint8Array(padLen);
+    padded.set(bytes);
+    padded[len] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padLen - 4, bitLen >>> 0, false);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    const w = new Uint32Array(64);
+    for (let i = 0; i < padLen; i += 64) {
+      for (let t = 0; t < 16; t++) w[t] = view.getUint32(i + t * 4, false);
+      for (let t = 16; t < 64; t++) {
+        const s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        const s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let t = 0; t < 64; t++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[t] + w[t]) >>> 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map((x) => x.toString(16).padStart(8, "0")).join("");
   }
 
-  function saveAuthSession(rawSession) {
-    if (!rawSession || !rawSession.access_token) return null;
-    const expiresAt = rawSession.expires_at
-      ? Number(rawSession.expires_at) * 1000
-      : Date.now() + (Number(rawSession.expires_in) || 3600) * 1000;
-    const session = {
-      accessToken: rawSession.access_token,
-      refreshToken: rawSession.refresh_token || "",
-      expiresAt,
-      user: {
-        id: rawSession.user?.id || "",
-        email: rawSession.user?.email || "",
-      },
-    };
-    state.authSession = session;
+  async function verifyPinCode(pin) {
+    const cleanPin = String(pin || "").trim();
+    const digest = await sha256Hex(`${PIN_SALT}:${cleanPin}`);
+    return digest === PIN_HASH;
+  }
+
+  function savePinSession() {
+    state.unlocked = true;
     try {
-      localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+      localStorage.removeItem(LEGACY_AUTH_SESSION_KEY);
+      localStorage.setItem(PIN_SESSION_KEY, JSON.stringify({ unlocked: true, expiresAt: Date.now() + 12 * 3600 * 1000 }));
     } catch (_) {}
-    return session;
   }
 
-  function loadStoredAuthSession() {
+  function hasValidPinSession() {
     try {
-      const raw = localStorage.getItem(AUTH_SESSION_KEY);
-      if (!raw) return null;
+      localStorage.removeItem(LEGACY_AUTH_SESSION_KEY);
+      const raw = localStorage.getItem(PIN_SESSION_KEY);
+      if (!raw) return false;
       const parsed = JSON.parse(raw);
-      return parsed && parsed.accessToken ? parsed : null;
+      if (parsed?.unlocked && parsed?.expiresAt && Date.now() < parsed.expiresAt) {
+        return true;
+      }
+      localStorage.removeItem(PIN_SESSION_KEY);
+      return false;
     } catch (_) {
-      return null;
+      return false;
     }
   }
 
-  function clearAuthSession() {
-    state.authSession = null;
+  function clearPinSession() {
+    state.unlocked = false;
     try {
-      localStorage.removeItem(AUTH_SESSION_KEY);
+      localStorage.removeItem(PIN_SESSION_KEY);
     } catch (_) {}
   }
 
-  function setAuthMessage(box, text) {
-    if (!box) return;
-    if (!text) {
-      box.textContent = "";
-      box.hidden = true;
-    } else {
-      box.textContent = text;
-      box.hidden = false;
-    }
-  }
-
-  function setAuthMode(mode) {
-    state.authMode = mode === "signup" ? "signup" : "signin";
-    const isSignup = state.authMode === "signup";
-    $("auth-tab-signin").classList.toggle("active", !isSignup);
-    $("auth-tab-signin").setAttribute("aria-selected", String(!isSignup));
-    $("auth-tab-signup").classList.toggle("active", isSignup);
-    $("auth-tab-signup").setAttribute("aria-selected", String(isSignup));
-    $("btn-auth-submit").textContent = isSignup ? "Create Account" : "Sign In";
-    $("auth-password").setAttribute("autocomplete", isSignup ? "new-password" : "current-password");
-    $("auth-subtitle").textContent = isSignup
-      ? "Library Organizer · Create Librarian Gmail Account"
-      : "Library Organizer · Sign in with Gmail";
-    setAuthMessage($("auth-error"), "");
-    setAuthMessage($("auth-info"), "");
-  }
-
-  function showLoginScreen() {
+  function showLockScreen() {
+    state.unlocked = false;
     $("auth-screen").hidden = false;
     $("dashboard-shell").hidden = true;
-    $("btn-logout").hidden = true;
-    $("auth-user-email").textContent = "Madinul Uloom Dars";
-    $("auth-user-avatar").textContent = "MU";
+    $("btn-lock-app").hidden = true;
+    showError($("pin-error"), "");
+    if ($("pin-input")) {
+      $("pin-input").value = "";
+      $("pin-input").type = "password";
+      $("pin-input").focus();
+    }
+    if ($("btn-pin-toggle")) $("btn-pin-toggle").textContent = "Show";
     state.books = [];
     state.members = [];
     state.loans = [];
     state.verifiedBookIds = [];
     state.selectedBookIds = [];
     renderAll();
-    $("auth-email")?.focus();
   }
 
-  async function enterDashboard(session) {
-    state.authSession = session;
-    const email = session?.user?.email || "Signed In";
-    $("auth-user-email").textContent = email;
-    $("auth-user-avatar").textContent = email.slice(0, 1).toUpperCase() || "U";
-    $("btn-logout").hidden = false;
+  async function enterDashboard() {
+    state.unlocked = true;
+    $("btn-lock-app").hidden = false;
     $("auth-screen").hidden = true;
     $("dashboard-shell").hidden = false;
     await pullFromSupabase({ silent: true });
   }
 
-  async function resolveAuthRedirectHash() {
-    const hash = window.location.hash || "";
-    if (!hash.includes("access_token=")) return null;
-    const params = new URLSearchParams(hash.replace(/^#/, ""));
-    const accessToken = params.get("access_token");
-    const refreshToken = params.get("refresh_token") || "";
-    const expiresIn = Number(params.get("expires_in")) || 3600;
-    if (!accessToken) return null;
-
-    try {
-      const user = await sbAuthRequest("user", { method: "GET", bearer: accessToken });
-      const saved = saveAuthSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-        expires_in: expiresIn,
-        user,
-      });
-      history.replaceState(null, "", window.location.pathname + window.location.search);
-      return saved;
-    } catch (_) {
-      history.replaceState(null, "", window.location.pathname + window.location.search);
-      return null;
-    }
-  }
-
-  async function ensureValidAuthSession() {
-    const fromHash = await resolveAuthRedirectHash();
-    if (fromHash) return fromHash;
-
-    const stored = loadStoredAuthSession();
-    if (!stored) return null;
-
-    if (stored.expiresAt && Date.now() < stored.expiresAt - 60000) {
-      try {
-        const user = await sbAuthRequest("user", { method: "GET", bearer: stored.accessToken });
-        stored.user = { id: user.id || stored.user?.id || "", email: user.email || stored.user?.email || "" };
-        state.authSession = stored;
-        return stored;
-      } catch (_) {
-        // Fall through to refresh token
-      }
-    }
-
-    if (stored.refreshToken) {
-      try {
-        const refreshed = await sbAuthRequest("token?grant_type=refresh_token", {
-          method: "POST",
-          body: { refresh_token: stored.refreshToken },
-        });
-        return saveAuthSession(refreshed);
-      } catch (_) {
-        clearAuthSession();
-        return null;
-      }
-    }
-
-    clearAuthSession();
-    return null;
-  }
-
-  async function handleAuthSubmit(e) {
+  async function handlePinSubmit(e) {
     e.preventDefault();
-    const errBox = $("auth-error");
-    const infoBox = $("auth-info");
-    const email = $("auth-email").value.trim().toLowerCase();
-    const password = $("auth-password").value;
+    const errBox = $("pin-error");
+    const pinInput = $("pin-input");
+    const pin = pinInput.value.trim();
 
-    setAuthMessage(errBox, "");
-    setAuthMessage(infoBox, "");
-
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthMessage(errBox, "Enter a valid Gmail / email address.");
-      $("auth-email").focus();
-      return;
-    }
-    if (!password) {
-      setAuthMessage(errBox, "Password is required.");
-      $("auth-password").focus();
-      return;
-    }
-    if (state.authMode === "signup" && password.length < 6) {
-      setAuthMessage(errBox, "Password must be at least 6 characters.");
-      $("auth-password").focus();
+    showError(errBox, "");
+    if (!pin) {
+      showError(errBox, "Enter your 6-digit access PIN code.");
+      pinInput.focus();
       return;
     }
 
-    const submitBtn = $("btn-auth-submit");
+    const submitBtn = $("btn-pin-submit");
     submitBtn.disabled = true;
-    submitBtn.textContent = state.authMode === "signup" ? "Creating Account..." : "Signing In...";
+    submitBtn.textContent = "Unlocking...";
 
     try {
-      if (state.authMode === "signup") {
-        const data = await sbAuthRequest("signup", {
-          method: "POST",
-          body: {
-            email,
-            password,
-            options: {
-              emailRedirectTo: window.location.origin + window.location.pathname,
-            },
-          },
-        });
-        if (data?.access_token) {
-          const session = saveAuthSession(data);
-          $("auth-password").value = "";
-          await enterDashboard(session);
-          showToast(`Signed in as ${email}`);
-        } else {
-          setAuthMode("signin");
-          $("auth-email").value = email;
-          $("auth-password").value = "";
-          setAuthMessage(
-            $("auth-info"),
-            `Account created for ${email}. Confirm via the email link sent to your Gmail, then Sign In.`
-          );
-        }
+      if (!(await verifyPinCode(pin))) {
+        showError(errBox, "Incorrect PIN code. Please try again.");
+        pinInput.select();
+        pinInput.focus();
         return;
       }
-
-      const data = await sbAuthRequest("token?grant_type=password", {
-        method: "POST",
-        body: { email, password },
-      });
-      const session = saveAuthSession(data);
-      if (!session) throw new Error("No active session returned by Supabase Auth.");
-      $("auth-password").value = "";
-      await enterDashboard(session);
-      showToast(`Signed in as ${session.user?.email || email}`);
-    } catch (err) {
-      setAuthMessage(errBox, err.message || "Authentication failed.");
+      savePinSession();
+      pinInput.value = "";
+      await enterDashboard();
+      showToast("Library Organizer unlocked.");
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = state.authMode === "signup" ? "Create Account" : "Sign In";
+      submitBtn.textContent = "Unlock Library";
     }
   }
 
-  async function handleForgotPassword() {
-    const errBox = $("auth-error");
-    const infoBox = $("auth-info");
-    const email = $("auth-email").value.trim().toLowerCase();
-    setAuthMessage(errBox, "");
-    setAuthMessage(infoBox, "");
-
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setAuthMessage(errBox, "Enter your Gmail address first to reset your password.");
-      $("auth-email").focus();
-      return;
-    }
-
-    try {
-      await sbAuthRequest("recover", {
-        method: "POST",
-        body: {
-          email,
-          redirect_to: window.location.origin + window.location.pathname,
-        },
-      });
-      setAuthMessage(infoBox, `Password reset link sent to ${email} (check your Gmail inbox/spam).`);
-    } catch (err) {
-      setAuthMessage(errBox, err.message || "Could not send password reset email.");
-    }
-  }
-
-  async function handleLogout() {
-    const token = state.authSession?.accessToken;
-    clearAuthSession();
-    $("auth-password").value = "";
-    showLoginScreen();
-    showToast("Signed out.");
-    if (token) {
-      try {
-        await sbAuthRequest("logout", { method: "POST", bearer: token });
-      } catch (_) {}
-    }
+  function handleLockApp() {
+    clearPinSession();
+    showLockScreen();
+    showToast("Library Organizer locked.");
   }
 
   function extractCoverObjectPath(coverUrl) {
@@ -3082,18 +2945,18 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
 
   // ---------- Event Wiring ----------
   function bindEvents() {
-    // Auth Screen & Logout
-    $("auth-tab-signin").addEventListener("click", () => setAuthMode("signin"));
-    $("auth-tab-signup").addEventListener("click", () => setAuthMode("signup"));
-    $("auth-form").addEventListener("submit", handleAuthSubmit);
-    $("btn-auth-forgot").addEventListener("click", handleForgotPassword);
-    $("btn-auth-toggle-pw").addEventListener("click", () => {
-      const pw = $("auth-password");
-      const show = pw.type === "password";
-      pw.type = show ? "text" : "password";
-      $("btn-auth-toggle-pw").textContent = show ? "Hide" : "Show";
+    // PIN Lock Screen
+    $("pin-form").addEventListener("submit", handlePinSubmit);
+    $("pin-input").addEventListener("input", () => {
+      showError($("pin-error"), "");
     });
-    $("btn-logout").addEventListener("click", handleLogout);
+    $("btn-pin-toggle").addEventListener("click", () => {
+      const pin = $("pin-input");
+      const show = pin.type === "password";
+      pin.type = show ? "text" : "password";
+      $("btn-pin-toggle").textContent = show ? "Hide" : "Show";
+    });
+    $("btn-lock-app").addEventListener("click", handleLockApp);
 
     setupTabs();
 
@@ -3527,11 +3390,10 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     resetBookForm();
     resetMemberForm();
 
-    const session = await ensureValidAuthSession();
-    if (session) {
-      await enterDashboard(session);
+    if (hasValidPinSession()) {
+      await enterDashboard();
     } else {
-      showLoginScreen();
+      showLockScreen();
     }
   }
 

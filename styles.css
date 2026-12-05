@@ -2189,7 +2189,7 @@ textarea:focus {
 
 .auth-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 390px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -2231,52 +2231,26 @@ textarea:focus {
   opacity: 0.9;
 }
 
-.auth-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 14px 22px 0;
-}
-
-.auth-tab {
-  appearance: none;
-  border: 1px solid var(--border);
-  background: var(--surface-muted);
-  color: var(--ink-muted);
-  border-radius: 10px;
-  padding: 8px 12px;
-  font: inherit;
-  font-size: 0.84rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.auth-tab.active {
-  background: var(--primary-soft);
-  color: var(--primary);
-  border-color: var(--primary-border);
-}
-
 .auth-form {
-  padding: 16px 22px 22px;
+  padding: 18px 22px 22px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.auth-form .input-with-action input {
-  font-family: var(--font-sans);
+.pin-input {
+  font-family: var(--font-mono) !important;
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-align: center;
 }
 
-.auth-info {
-  background: var(--green-soft);
-  color: var(--green);
-  border: 1px solid rgba(22, 163, 74, 0.3);
-  border-radius: 9px;
-  padding: 9px 11px;
-  font-size: 0.82rem;
-  font-weight: 500;
+.pin-input::placeholder {
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 400;
+  letter-spacing: normal;
 }
 
 .auth-submit-btn {
@@ -2289,25 +2263,9 @@ textarea:focus {
 .auth-links-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
   padding-top: 2px;
-}
-
-.auth-link-btn {
-  appearance: none;
-  border: none;
-  background: none;
-  padding: 0;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--primary);
-  cursor: pointer;
-}
-
-.auth-link-btn:hover {
-  text-decoration: underline;
 }
 
 .auth-secure-tag {

@@ -43,6 +43,7 @@ try {
 
     $ext = [System.IO.Path]::GetExtension($targetPath).ToLowerInvariant()
     $response.ContentType = if ($mimeTypes.ContainsKey($ext)) { $mimeTypes[$ext] } else { "application/octet-stream" }
+    $response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     $bytes = [System.IO.File]::ReadAllBytes($targetPath)
     $response.ContentLength64 = $bytes.Length
     $response.OutputStream.Write($bytes, 0, $bytes.Length)
