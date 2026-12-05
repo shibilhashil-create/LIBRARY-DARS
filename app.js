@@ -612,7 +612,7 @@
 
       saveState();
       renderAll();
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
       showToast(
         targetIds.length === 1
           ? "Book record deleted from Supabase."
@@ -2425,6 +2425,14 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
 
   function showLockScreen() {
     state.unlocked = false;
+    const pinCard = document.querySelector(".pin-card");
+    if (pinCard) pinCard.classList.remove("is-unlocking", "is-shaking");
+    const launchScreen = $("launch-screen");
+    if (launchScreen) {
+      launchScreen.hidden = true;
+      launchScreen.classList.remove("is-visible", "is-exiting");
+    }
+    $("dashboard-shell").classList.remove("is-launching-in");
     $("auth-screen").hidden = false;
     $("dashboard-shell").hidden = true;
     $("btn-lock-app").hidden = true;
@@ -2443,12 +2451,77 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     renderAll();
   }
 
-  async function enterDashboard() {
+  function waitMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function triggerPinShake() {
+    const pinCard = document.querySelector(".pin-card");
+    if (!pinCard) return;
+    pinCard.classList.remove("is-shaking");
+    void pinCard.offsetWidth;
+    pinCard.classList.add("is-shaking");
+  }
+
+  async function enterDashboard({ animateLaunch = false } = {}) {
     state.unlocked = true;
     $("btn-lock-app").hidden = false;
+
+    if (!animateLaunch) {
+      $("auth-screen").hidden = true;
+      $("dashboard-shell").hidden = false;
+      await pullFromSupabase({ silent: true });
+      return;
+    }
+
+    const pinCard = document.querySelector(".pin-card");
+    const launchScreen = $("launch-screen");
+    const progressBar = $("launch-progress-bar");
+    const statusLabel = $("launch-status");
+    const dashboardShell = $("dashboard-shell");
+
+    if (pinCard) pinCard.classList.add("is-unlocking");
+    await waitMs(220);
+
     $("auth-screen").hidden = true;
-    $("dashboard-shell").hidden = false;
-    await pullFromSupabase({ silent: true });
+    if (pinCard) pinCard.classList.remove("is-unlocking");
+
+    if (launchScreen) {
+      launchScreen.classList.remove("is-exiting", "is-visible");
+      launchScreen.hidden = false;
+      if (progressBar) progressBar.style.width = "16%";
+      if (statusLabel) statusLabel.textContent = "PIN verified · Connecting to Supabase...";
+      requestAnimationFrame(() => launchScreen.classList.add("is-visible"));
+    }
+
+    const syncPromise = pullFromSupabase({ silent: true });
+
+    await waitMs(380);
+    if (progressBar) progressBar.style.width = "54%";
+    if (statusLabel) statusLabel.textContent = "Loading library catalog & shelves...";
+
+    await waitMs(480);
+    if (progressBar) progressBar.style.width = "82%";
+    if (statusLabel) statusLabel.textContent = "Preparing catalog desk...";
+
+    await Promise.all([syncPromise, waitMs(420)]);
+    if (progressBar) progressBar.style.width = "100%";
+    if (statusLabel) statusLabel.textContent = "Ready · Welcome to Madinul Uloom Dars";
+
+    await waitMs(240);
+
+    dashboardShell.classList.remove("is-launching-in");
+    dashboardShell.hidden = false;
+    void dashboardShell.offsetWidth;
+    dashboardShell.classList.add("is-launching-in");
+
+    if (launchScreen) {
+      launchScreen.classList.add("is-exiting");
+      await waitMs(340);
+      launchScreen.hidden = true;
+      launchScreen.classList.remove("is-visible", "is-exiting");
+      if (progressBar) progressBar.style.width = "0%";
+    }
   }
 
   async function handlePinSubmit(e) {
@@ -2460,6 +2533,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     showError(errBox, "");
     if (!pin) {
       showError(errBox, "Enter your 6-digit access PIN code.");
+      triggerPinShake();
       pinInput.focus();
       return;
     }
@@ -2471,13 +2545,14 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     try {
       if (!(await verifyPinCode(pin))) {
         showError(errBox, "Incorrect PIN code. Please try again.");
+        triggerPinShake();
         pinInput.select();
         pinInput.focus();
         return;
       }
       savePinSession();
       pinInput.value = "";
-      await enterDashboard();
+      await enterDashboard({ animateLaunch: true });
       showToast("Library Organizer unlocked.");
     } finally {
       submitBtn.disabled = false;
@@ -2571,7 +2646,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
       renderAll();
       resetBookForm();
       resetMemberForm();
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
       if (!silent) {
         showToast(`Loaded ${state.books.length} books & ${state.members.length} members from Supabase.`);
       }
@@ -2608,7 +2683,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
           prefer: "resolution=merge-duplicates",
         });
       }
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
     } catch (err) {
       updateCloudStatusUi("error", "Supabase Error");
       throw err;
@@ -2623,7 +2698,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
         body: [bookToRow(book)],
         prefer: "resolution=merge-duplicates",
       });
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
     } catch (err) {
       updateCloudStatusUi("error", "Supabase Error");
       throw err;
@@ -2638,7 +2713,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
         body: [memberToRow(member)],
         prefer: "resolution=merge-duplicates",
       });
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
     } catch (err) {
       updateCloudStatusUi("error", "Supabase Error");
       throw err;
@@ -2653,7 +2728,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
         body: [loanToRow(loan)],
         prefer: "resolution=merge-duplicates",
       });
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
     } catch (err) {
       updateCloudStatusUi("error", "Supabase Error");
       throw err;
@@ -2666,7 +2741,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
       await sbRequest(`${table}?id=eq.${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
     } catch (err) {
       updateCloudStatusUi("error", "Supabase Error");
       throw err;
@@ -2680,7 +2755,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
         method: "PATCH",
         body: { verified: false, updated_at: new Date().toISOString() },
       });
-      updateCloudStatusUi("connected", "Supabase Live");
+      updateCloudStatusUi("connected", "Online");
     } catch (err) {
       updateCloudStatusUi("error", "Supabase Error");
       throw err;
@@ -3353,7 +3428,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
         renderAll();
         resetBookForm();
         resetMemberForm();
-        updateCloudStatusUi("connected", "Supabase Live");
+        updateCloudStatusUi("connected", "Online");
         showToast("All library data cleared from Supabase.");
       } catch (err) {
         updateCloudStatusUi("error", "Supabase Error");
@@ -3391,7 +3466,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     resetMemberForm();
 
     if (hasValidPinSession()) {
-      await enterDashboard();
+      await enterDashboard({ animateLaunch: false });
     } else {
       showLockScreen();
     }

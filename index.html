@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Madinul Uloom Dars — Library Organizer &amp; Data Entry</title>
-  <link rel="stylesheet" href="styles.css?v=20261205b" />
+  <link rel="stylesheet" href="styles.css?v=20261205d" />
 </head>
 <body>
   <!-- Centered PIN Lock Screen -->
@@ -35,9 +35,35 @@
         <button type="submit" class="btn btn-primary auth-submit-btn" id="btn-pin-submit">Unlock Library</button>
 
         <div class="auth-links-row">
-          <span class="auth-secure-tag">Protected Access &middot; Supabase Live</span>
+          <span class="auth-secure-tag">Protected Access &middot; Online</span>
         </div>
       </form>
+    </div>
+  </section>
+
+  <!-- Post-PIN Launching Animation Screen -->
+  <section id="launch-screen" class="launch-screen" aria-label="Launching Library Organizer" aria-live="polite" hidden>
+    <div class="launch-card">
+      <div class="launch-emblem" aria-hidden="true">
+        <span class="launch-orbit"></span>
+        <span class="launch-pulse"></span>
+        <div class="launch-icon-box">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
+          </svg>
+        </div>
+      </div>
+
+      <span class="launch-badge">Access Granted</span>
+      <h2 class="launch-title">Madinul Uloom Dars</h2>
+      <p class="launch-subtitle">Library Organizer &amp; Catalog Desk</p>
+
+      <div class="launch-progress-track" aria-hidden="true">
+        <div class="launch-progress-bar" id="launch-progress-bar"></div>
+      </div>
+
+      <p class="launch-status" id="launch-status">PIN verified · Launching workspace...</p>
     </div>
   </section>
 
@@ -209,7 +235,7 @@
           <button type="button" class="btn btn-ghost btn-pill" id="btn-print-catalog" title="Print catalog ledger">Print</button>
           <button type="button" class="cloud-pill" id="btn-cloud-status" title="Supabase cloud database settings">
             <span class="cloud-dot" id="cloud-dot"></span>
-            <span id="cloud-status-text">Supabase Live</span>
+            <span id="cloud-status-text">Online</span>
           </button>
           <div class="inst-pill" title="Madinul Uloom Dars Library">
             <span class="inst-avatar">MU</span>
@@ -989,6 +1015,6 @@
     </div>
   </dialog>
 
-  <script src="app.js?v=20261205b"></script>
+  <script src="app.js?v=20261205d"></script>
 </body>
 </html>
