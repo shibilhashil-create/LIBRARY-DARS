@@ -1,10 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="violet">
+<html lang="en" data-theme="british-library">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Madinul Uloom Dars — Library Organizer &amp; Data Entry</title>
-  <link rel="stylesheet" href="styles.css?v=20261205d" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind:wght@300;400;500;600;700&display=swap" />
+  <link rel="stylesheet" href="styles.css?v=20261206c" />
 </head>
 <body>
   <!-- Centered PIN Lock Screen -->
@@ -41,31 +44,83 @@
     </div>
   </section>
 
-  <!-- Post-PIN Launching Animation Screen -->
+  <!-- Post-PIN Inauguration Gold Gate Launching Screen -->
   <section id="launch-screen" class="launch-screen" aria-label="Launching Library Organizer" aria-live="polite" hidden>
-    <div class="launch-card">
-      <div class="launch-emblem" aria-hidden="true">
-        <span class="launch-orbit"></span>
+    <div class="gate-stage" aria-hidden="true">
+      <div class="gate-inner-glow"></div>
+      <div class="gate-light-rays"></div>
+      <div class="gate-seam-glow"></div>
+
+      <div class="gate-door gate-left">
+        <div class="gate-door-frame">
+          <div class="gate-filigree-top"></div>
+          <div class="gate-arch-half gate-arch-left"></div>
+          <div class="gate-pillar-trim"></div>
+          <div class="gate-handle-plate gate-handle-left">
+            <span class="gate-handle-ring"></span>
+          </div>
+          <div class="gate-filigree-bottom"></div>
+        </div>
+      </div>
+
+      <div class="gate-door gate-right">
+        <div class="gate-door-frame">
+          <div class="gate-filigree-top"></div>
+          <div class="gate-arch-half gate-arch-right"></div>
+          <div class="gate-pillar-trim"></div>
+          <div class="gate-handle-plate gate-handle-right">
+            <span class="gate-handle-ring"></span>
+          </div>
+          <div class="gate-filigree-bottom"></div>
+        </div>
+      </div>
+
+      <div class="gate-ribbon-left"></div>
+      <div class="gate-ribbon-right"></div>
+    </div>
+
+    <div class="launch-card" id="launch-card">
+      <div class="launch-emblem launch-ring-emblem" aria-hidden="true">
+        <svg class="launch-ring-svg" viewBox="0 0 112 112">
+          <defs>
+            <linearGradient id="launchGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fef9c3" />
+              <stop offset="50%" stop-color="#facc15" />
+              <stop offset="100%" stop-color="#d97706" />
+            </linearGradient>
+          </defs>
+          <circle class="launch-ring-bg" cx="56" cy="56" r="49"></circle>
+          <circle class="launch-ring-fill" id="launch-ring-circle" cx="56" cy="56" r="49"></circle>
+        </svg>
         <span class="launch-pulse"></span>
         <div class="launch-icon-box">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
             <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
           </svg>
         </div>
       </div>
 
-      <span class="launch-badge">Access Granted</span>
+      <span class="launch-badge">Grand Opening &middot; Access Granted</span>
       <h2 class="launch-title">Madinul Uloom Dars</h2>
       <p class="launch-subtitle">Library Organizer &amp; Catalog Desk</p>
 
-      <div class="launch-progress-track" aria-hidden="true">
-        <div class="launch-progress-bar" id="launch-progress-bar"></div>
+      <div class="launch-meter-box" aria-hidden="true">
+        <div class="launch-steps">
+          <span class="launch-step is-active" data-launch-step="1">Access</span>
+          <span class="launch-step" data-launch-step="2">Catalog</span>
+          <span class="launch-step" data-launch-step="3">Gate</span>
+        </div>
+        <span class="launch-percent-pill" id="launch-percent">0%</span>
       </div>
 
-      <p class="launch-status" id="launch-status">PIN verified · Launching workspace...</p>
+      <p class="launch-status" id="launch-status">PIN verified · Unlocking golden gate...</p>
+      <button type="button" class="launch-sound-btn" id="btn-launch-sound" hidden>Tap for Bismillah Audio</button>
     </div>
   </section>
+
+  <!-- Post-Gate Celebration Particle Overlay -->
+  <canvas id="celebration-canvas" class="celebration-canvas" aria-hidden="true" hidden></canvas>
 
   <div class="dashboard-frame" id="dashboard-shell" hidden>
     <div class="print-header">
@@ -103,8 +158,17 @@
             <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
             <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
           </svg>
-          <span class="nav-text">Book Entry &amp; Catalog</span>
+          <span class="nav-text">Catalog</span>
           <span class="badge" id="nav-books-count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="entry" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
+            <path d="M12 8v6"></path>
+            <path d="M9 11h6"></path>
+          </svg>
+          <span class="nav-text">New Book Entry</span>
         </button>
 
         <button class="nav-tab" data-tab="checkup" type="button">
@@ -193,6 +257,7 @@
 
         <div class="sidebar-footer">
           <select id="theme-select" class="theme-select" aria-label="Choose color theme" title="Switch color theme">
+            <option value="british-library">Theme: British Library</option>
             <option value="violet">Theme: Violet Organizer</option>
             <option value="midnight">Theme: Midnight Dark</option>
             <option value="sapphire">Theme: Royal Sapphire</option>
@@ -245,7 +310,7 @@
         </div>
       </header>
 
-      <!-- TAB 1: BOOK ENTRY & CATALOG DASHBOARD -->
+      <!-- TAB 1: CATALOG DASHBOARD -->
       <main id="tab-catalog" class="tab-panel active">
         <div class="dashboard-grid">
           <!-- Center Showcase & Catalog -->
@@ -383,98 +448,102 @@
 
               <div class="empty-state" id="catalog-empty" hidden>
                 <p><strong>No books in catalog yet.</strong></p>
-                <p>Use the New Book Entry panel on the right, import a CSV/JSON file, or click <em>Load Sample</em>.</p>
+                <p>Use <strong>New Book Entry</strong> in the left Menu, import a CSV/JSON file, or click <em>Load Sample</em>.</p>
               </div>
             </section>
           </div>
+        </div>
+      </main>
 
-          <!-- Right Panel: New Book Entry & New Books List -->
-          <aside class="right-column" aria-labelledby="form-heading">
-            <div class="card entry-card">
-              <div class="card-header">
-                <div>
-                  <h2 id="form-heading">New Book Entry</h2>
-                  <p class="card-hint">Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save rapidly</p>
-                </div>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-book-form">Clear</button>
+      <!-- TAB 2: NEW BOOK ENTRY -->
+      <main id="tab-entry" class="tab-panel" aria-labelledby="form-heading">
+        <div class="entry-workspace-grid">
+          <section class="card entry-card">
+            <div class="card-header">
+              <div>
+                <h2 id="form-heading">New Book Entry</h2>
+                <p class="card-hint">Press <kbd>Ctrl</kbd>+<kbd>Enter</kbd> to save rapidly</p>
               </div>
-
-              <form id="book-form" novalidate>
-                <input type="hidden" id="book-edit-id" value="" />
-
-                <div class="field">
-                  <label for="book-accession">Book Number <span class="req">*</span></label>
-                  <div class="input-with-action">
-                    <input type="text" id="book-accession" name="accessionNo" placeholder="LIB-0001" required autocomplete="off" />
-                    <button type="button" class="mini-btn" id="btn-gen-accession" title="Auto-generate next book number">Auto</button>
-                    <button type="button" class="mini-btn" id="btn-scan-bookno" title="Scan barcode into Book Number (F2)">Scan</button>
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label for="book-title">Book Name <span class="req">*</span></label>
-                  <input type="text" id="book-title" name="title" placeholder="Enter book name" required />
-                </div>
-
-                <div class="form-row two-col">
-                  <div class="field">
-                    <label for="book-letter-category">Section</label>
-                    <select id="book-letter-category" name="letterCategory">
-                      <option value="">Select Section</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="book-category">Section Name <span class="req">*</span></label>
-                    <input type="text" id="book-category" name="category" list="category-suggestions" placeholder="Auto-filled or type..." required />
-                    <datalist id="category-suggestions"></datalist>
-                  </div>
-                </div>
-
-                <div class="form-row two-col">
-                  <div class="field">
-                    <label for="book-author">Author</label>
-                    <input type="text" id="book-author" name="author" placeholder="Author (optional)" />
-                  </div>
-                  <div class="field">
-                    <label for="book-publisher">Publisher</label>
-                    <input type="text" id="book-publisher" name="publisher" placeholder="Enter publisher" />
-                  </div>
-                </div>
-
-                <div class="field">
-                  <label for="book-cover-url">Cover Photo</label>
-                  <div class="cover-upload-row">
-                    <div class="cover-preview-thumb" id="book-cover-preview">
-                      <img id="book-cover-preview-img" alt="Book cover preview" hidden />
-                      <span id="book-cover-placeholder" aria-hidden="true">No Cover</span>
-                    </div>
-                    <div class="cover-upload-controls">
-                      <div class="cover-upload-btns">
-                        <input type="file" id="book-cover-file" accept="image/*" capture="environment" hidden />
-                        <button type="button" class="mini-btn" id="btn-choose-cover">Upload Photo</button>
-                        <button type="button" class="mini-btn danger" id="btn-remove-cover" hidden>Remove</button>
-                      </div>
-                      <input type="url" id="book-cover-url" name="coverUrl" placeholder="Or paste cover image URL..." autocomplete="off" />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="form-error" id="book-form-error" role="alert" hidden></div>
-
-                <div class="form-footer">
-                  <label class="checkbox-inline">
-                    <input type="checkbox" id="rapid-entry-toggle" checked />
-                    <span>Keep cursor in Book Name for rapid entry</span>
-                  </label>
-                  <div class="btn-group">
-                    <button type="button" class="btn btn-danger-outline" id="btn-delete-editing-book" hidden>Delete</button>
-                    <button type="button" class="btn btn-ghost" id="btn-cancel-edit" hidden>Cancel Edit</button>
-                    <button type="submit" class="btn btn-primary" id="btn-save-book">Save Book Record</button>
-                  </div>
-                </div>
-              </form>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-reset-book-form">Clear</button>
             </div>
 
+            <form id="book-form" novalidate>
+              <input type="hidden" id="book-edit-id" value="" />
+
+              <div class="field">
+                <label for="book-accession">Book Number <span class="req">*</span></label>
+                <div class="input-with-action">
+                  <input type="text" id="book-accession" name="accessionNo" placeholder="LIB-0001" required autocomplete="off" />
+                  <button type="button" class="mini-btn" id="btn-gen-accession" title="Auto-generate next book number">Auto</button>
+                  <button type="button" class="mini-btn" id="btn-scan-bookno" title="Scan barcode into Book Number (F2)">Scan</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="book-title">Book Name <span class="req">*</span></label>
+                <input type="text" id="book-title" name="title" placeholder="Enter book name" required />
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="book-letter-category">Section</label>
+                  <select id="book-letter-category" name="letterCategory">
+                    <option value="">Select Section</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="book-category">Section Name <span class="req">*</span></label>
+                  <input type="text" id="book-category" name="category" list="category-suggestions" placeholder="Auto-filled or type..." required />
+                  <datalist id="category-suggestions"></datalist>
+                </div>
+              </div>
+
+              <div class="form-row two-col">
+                <div class="field">
+                  <label for="book-author">Author</label>
+                  <input type="text" id="book-author" name="author" placeholder="Author (optional)" />
+                </div>
+                <div class="field">
+                  <label for="book-publisher">Publisher</label>
+                  <input type="text" id="book-publisher" name="publisher" placeholder="Enter publisher" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="book-cover-url">Cover Photo</label>
+                <div class="cover-upload-row">
+                  <div class="cover-preview-thumb" id="book-cover-preview">
+                    <img id="book-cover-preview-img" alt="Book cover preview" hidden />
+                    <span id="book-cover-placeholder" aria-hidden="true">No Cover</span>
+                  </div>
+                  <div class="cover-upload-controls">
+                    <div class="cover-upload-btns">
+                      <input type="file" id="book-cover-file" accept="image/*" capture="environment" hidden />
+                      <button type="button" class="mini-btn" id="btn-choose-cover">Upload Photo</button>
+                      <button type="button" class="mini-btn danger" id="btn-remove-cover" hidden>Remove</button>
+                    </div>
+                    <input type="url" id="book-cover-url" name="coverUrl" placeholder="Or paste cover image URL..." autocomplete="off" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-error" id="book-form-error" role="alert" hidden></div>
+
+              <div class="form-footer">
+                <label class="checkbox-inline">
+                  <input type="checkbox" id="rapid-entry-toggle" checked />
+                  <span>Keep cursor in Book Name for rapid entry</span>
+                </label>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-danger-outline" id="btn-delete-editing-book" hidden>Delete</button>
+                  <button type="button" class="btn btn-ghost" id="btn-cancel-edit" hidden>Cancel Edit</button>
+                  <button type="submit" class="btn btn-primary" id="btn-save-book">Save Book Record</button>
+                </div>
+              </div>
+            </form>
+          </section>
+
+          <aside class="right-column entry-side-column" aria-label="Scanner and recent entries">
             <!-- Accent Promo / Quick Barcode Card -->
             <div class="promo-card">
               <h3>Fast Barcode Check-In</h3>
@@ -1015,6 +1084,6 @@
     </div>
   </dialog>
 
-  <script src="app.js?v=20261205d"></script>
+  <script src="app.js?v=20261206c"></script>
 </body>
 </html>

@@ -2,11 +2,11 @@
   "use strict";
 
   const STORAGE_KEY = "foliodesk_library_v1";
-  const THEME_STORAGE_KEY = "foliodesk_theme_v2";
+  const THEME_STORAGE_KEY = "foliodesk_theme_v3";
   const SUPABASE_STORAGE_KEY = "foliodesk_supabase_v1";
   const LEGACY_AUTH_SESSION_KEY = "foliodesk_auth_session_v1";
   const PIN_SESSION_KEY = "foliodesk_pin_session_v1";
-  const VALID_THEMES = ["violet", "midnight", "sapphire", "burgundy", "emerald"];
+  const VALID_THEMES = ["british-library", "violet", "midnight", "sapphire", "burgundy", "emerald"];
 
   const COVER_BUCKET = "book-covers";
 
@@ -390,7 +390,7 @@
     $("btn-delete-editing-book").hidden = false;
     showError($("book-form-error"), "");
 
-    document.querySelector('.nav-tab[data-tab="catalog"]').click();
+    document.querySelector('.nav-tab[data-tab="entry"]').click();
     $("book-title").focus();
   }
 
@@ -1802,6 +1802,7 @@
     if (!code) return;
 
     if (mode === "bookNumber") {
+      document.querySelector('.nav-tab[data-tab="entry"]').click();
       $("book-accession").value = code;
       const existing = findBookByBarcode(code);
       if (existing) {
@@ -2430,8 +2431,12 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     const launchScreen = $("launch-screen");
     if (launchScreen) {
       launchScreen.hidden = true;
-      launchScreen.classList.remove("is-visible", "is-exiting");
+      launchScreen.classList.remove("is-visible", "is-gate-open", "is-gate-ending");
     }
+    setLaunchMeterProgress(0, 1);
+    clearLaunchCleanupTimer();
+    stopCelebrationParticles();
+    stopBismillahSound();
     $("dashboard-shell").classList.remove("is-launching-in");
     $("auth-screen").hidden = false;
     $("dashboard-shell").hidden = true;
@@ -2463,7 +2468,221 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     pinCard.classList.add("is-shaking");
   }
 
-  async function enterDashboard({ animateLaunch = false } = {}) {
+  const BISMILLAH_AUDIO_SRC = "assets/bismillah.mp3";
+  let requestedGateDurationMs = 15000;
+  let launchCleanupTimer = null;
+  let celebrationRafId = null;
+  let launchAudio = null;
+
+  function getLaunchAudio() {
+    if (!launchAudio) {
+      launchAudio = new Audio(BISMILLAH_AUDIO_SRC);
+      launchAudio.preload = "auto";
+      launchAudio.volume = 0.95;
+    }
+    return launchAudio;
+  }
+
+  function stopBismillahSound() {
+    const soundBtn = $("btn-launch-sound");
+    if (soundBtn) soundBtn.hidden = true;
+    if (!launchAudio) return;
+    try {
+      launchAudio.pause();
+      launchAudio.currentTime = 0;
+    } catch (_) {}
+  }
+
+  function playBismillahSound() {
+    const soundBtn = $("btn-launch-sound");
+    if (soundBtn) soundBtn.hidden = true;
+    try {
+      const audio = getLaunchAudio();
+      audio.pause();
+      audio.currentTime = 0;
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          if (soundBtn && !$("launch-screen").hidden) {
+            soundBtn.hidden = false;
+          }
+        });
+      }
+    } catch (_) {
+      if (soundBtn && !$("launch-screen").hidden) {
+        soundBtn.hidden = false;
+      }
+    }
+  }
+
+  function clearLaunchCleanupTimer() {
+    if (launchCleanupTimer) {
+      clearTimeout(launchCleanupTimer);
+      launchCleanupTimer = null;
+    }
+  }
+
+  function stopCelebrationParticles() {
+    if (celebrationRafId) {
+      cancelAnimationFrame(celebrationRafId);
+      celebrationRafId = null;
+    }
+    const canvas = $("celebration-canvas");
+    if (canvas) {
+      const ctx = canvas.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.hidden = true;
+    }
+  }
+
+  function startCelebrationParticles() {
+    const canvas = $("celebration-canvas");
+    if (!canvas) return;
+    stopCelebrationParticles();
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const palette = [
+      "#fde047",
+      "#f59e0b",
+      "#a855f7",
+      "#38bdf8",
+      "#22c55e",
+      "#f43f5e",
+      "#fb923c",
+      "#ec4899",
+      "#ffffff",
+    ];
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resizeCanvas = () => {
+      canvas.width = Math.floor(window.innerWidth * dpr);
+      canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resizeCanvas();
+    canvas.hidden = false;
+
+    const width = () => window.innerWidth;
+    const height = () => window.innerHeight;
+    const particles = [];
+
+    const spawnWave = (count, delayMs) => {
+      const bornAt = performance.now() + delayMs;
+      for (let i = 0; i < count; i++) {
+        const shapeRoll = Math.random();
+        particles.push({
+          bornAt,
+          x: Math.random() * width(),
+          y: -16 - Math.random() * 160,
+          vx: (Math.random() - 0.5) * 1.9,
+          vy: 2.1 + Math.random() * 3.1,
+          gravity: 0.042 + Math.random() * 0.03,
+          w: shapeRoll > 0.72 ? 6 + Math.random() * 5 : 7 + Math.random() * 7,
+          h: shapeRoll > 0.72 ? 6 + Math.random() * 5 : 11 + Math.random() * 9,
+          type: shapeRoll > 0.78 ? "dot" : shapeRoll > 0.55 ? "ribbon" : "confetti",
+          color: palette[Math.floor(Math.random() * palette.length)],
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 0.14,
+          swayFreq: 0.02 + Math.random() * 0.03,
+          swayAmp: 0.55 + Math.random() * 1.15,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.92,
+        });
+      }
+    };
+
+    spawnWave(110, 0);
+    spawnWave(75, 850);
+    spawnWave(55, 1750);
+
+    const startTime = performance.now();
+    const maxRunMs = 7200;
+
+    const tick = (now) => {
+      if (now - startTime > maxRunMs || !state.unlocked) {
+        stopCelebrationParticles();
+        window.removeEventListener("resize", resizeCanvas);
+        return;
+      }
+
+      ctx.clearRect(0, 0, width(), height());
+      let activeCount = 0;
+
+      for (const p of particles) {
+        if (now < p.bornAt) {
+          activeCount++;
+          continue;
+        }
+        p.vy = Math.min(p.vy + p.gravity, 6.4);
+        p.x += p.vx + Math.sin(p.phase + now * p.swayFreq * 0.12) * p.swayAmp;
+        p.y += p.vy;
+        p.angle += p.spin;
+
+        if (p.y > height() + 36) continue;
+        activeCount++;
+
+        const fadeStart = height() * 0.82;
+        const alpha = p.y > fadeStart ? Math.max(0, 1 - (p.y - fadeStart) / (height() * 0.2)) : p.alpha;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+
+        if (p.type === "dot") {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.w * 0.46, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (p.type === "ribbon") {
+          const flutter = 0.45 + Math.abs(Math.cos(p.angle * 1.4)) * 0.55;
+          ctx.fillRect(-p.w * 0.35, -p.h * 0.7, p.w * 0.7, p.h * 1.4 * flutter);
+        } else {
+          const scaleY = Math.cos(p.angle * 1.6);
+          ctx.fillRect(-p.w / 2, (-p.h * scaleY) / 2, p.w, p.h * scaleY);
+        }
+        ctx.restore();
+      }
+
+      if (activeCount === 0) {
+        stopCelebrationParticles();
+        window.removeEventListener("resize", resizeCanvas);
+        return;
+      }
+
+      celebrationRafId = requestAnimationFrame(tick);
+    };
+
+    window.addEventListener("resize", resizeCanvas);
+    celebrationRafId = requestAnimationFrame(tick);
+  }
+
+  const LAUNCH_RING_CIRCUMFERENCE = 2 * Math.PI * 49;
+
+  function setLaunchMeterProgress(percent, activeStep) {
+    const pct = Math.max(0, Math.min(100, Math.round(percent)));
+    const ring = $("launch-ring-circle");
+    const pctLabel = $("launch-percent");
+    if (ring) {
+      ring.style.strokeDashoffset = String((LAUNCH_RING_CIRCUMFERENCE * (100 - pct)) / 100);
+    }
+    if (pctLabel) {
+      pctLabel.textContent = `${pct}%`;
+    }
+    document.querySelectorAll("[data-launch-step]").forEach((el) => {
+      const stepNum = Number(el.getAttribute("data-launch-step"));
+      el.classList.remove("is-active", "is-done");
+      if (stepNum < activeStep || (pct === 100 && stepNum <= activeStep)) {
+        el.classList.add("is-done");
+      } else if (stepNum === activeStep) {
+        el.classList.add("is-active");
+      }
+    });
+  }
+
+  async function enterDashboard({ animateLaunch = false, gateDurationMs = requestedGateDurationMs } = {}) {
     state.unlocked = true;
     $("btn-lock-app").hidden = false;
 
@@ -2474,54 +2693,77 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
       return;
     }
 
+    const totalGateMs = Math.max(2000, Number(gateDurationMs) || 15000);
+    requestedGateDurationMs = 15000;
+
+    playBismillahSound();
+
     const pinCard = document.querySelector(".pin-card");
     const launchScreen = $("launch-screen");
-    const progressBar = $("launch-progress-bar");
     const statusLabel = $("launch-status");
     const dashboardShell = $("dashboard-shell");
 
-    if (pinCard) pinCard.classList.add("is-unlocking");
-    await waitMs(220);
+    if (!$("auth-screen").hidden && pinCard) {
+      pinCard.classList.add("is-unlocking");
+      await waitMs(220);
+      pinCard.classList.remove("is-unlocking");
+    }
 
     $("auth-screen").hidden = true;
-    if (pinCard) pinCard.classList.remove("is-unlocking");
 
     if (launchScreen) {
-      launchScreen.classList.remove("is-exiting", "is-visible");
+      launchScreen.style.setProperty("--gate-open-duration", `${totalGateMs}ms`);
+      launchScreen.classList.remove("is-gate-open", "is-gate-ending", "is-visible");
       launchScreen.hidden = false;
-      if (progressBar) progressBar.style.width = "16%";
-      if (statusLabel) statusLabel.textContent = "PIN verified · Connecting to Supabase...";
+      setLaunchMeterProgress(22, 1);
+      if (statusLabel) statusLabel.textContent = "PIN verified · Preparing grand opening...";
       requestAnimationFrame(() => launchScreen.classList.add("is-visible"));
     }
 
     const syncPromise = pullFromSupabase({ silent: true });
 
-    await waitMs(380);
-    if (progressBar) progressBar.style.width = "54%";
+    await waitMs(420);
+    setLaunchMeterProgress(64, 2);
     if (statusLabel) statusLabel.textContent = "Loading library catalog & shelves...";
 
-    await waitMs(480);
-    if (progressBar) progressBar.style.width = "82%";
-    if (statusLabel) statusLabel.textContent = "Preparing catalog desk...";
+    await Promise.all([syncPromise, waitMs(560)]);
+    setLaunchMeterProgress(100, 3);
+    if (statusLabel) statusLabel.textContent = "Opening Library Gates · Grand Inauguration";
 
-    await Promise.all([syncPromise, waitMs(420)]);
-    if (progressBar) progressBar.style.width = "100%";
-    if (statusLabel) statusLabel.textContent = "Ready · Welcome to Madinul Uloom Dars";
+    await waitMs(320);
 
-    await waitMs(240);
+    // Start the 15s Gold Gate opening + glowing inner portal light + card ending exit
+    if (launchScreen) {
+      launchScreen.classList.add("is-gate-open");
+    }
 
+    // Reveal dashboard behind the parting golden gates once center crack glows open
+    const dropLeadDelay = Math.round(totalGateMs * 0.24);
+    await waitMs(dropLeadDelay);
+
+    clearLaunchCleanupTimer();
     dashboardShell.classList.remove("is-launching-in");
     dashboardShell.hidden = false;
     void dashboardShell.offsetWidth;
     dashboardShell.classList.add("is-launching-in");
+    launchCleanupTimer = setTimeout(() => {
+      dashboardShell.classList.remove("is-launching-in");
+      launchCleanupTimer = null;
+    }, 1500);
 
     if (launchScreen) {
-      launchScreen.classList.add("is-exiting");
-      await waitMs(340);
+      const endFadeMs = 820;
+      const waitBeforeEnding = Math.max(400, totalGateMs - dropLeadDelay - endFadeMs);
+      await waitMs(waitBeforeEnding);
+      launchScreen.classList.add("is-gate-ending");
+      await waitMs(endFadeMs);
       launchScreen.hidden = true;
-      launchScreen.classList.remove("is-visible", "is-exiting");
-      if (progressBar) progressBar.style.width = "0%";
+      launchScreen.classList.remove("is-visible", "is-gate-open", "is-gate-ending");
+      setLaunchMeterProgress(0, 1);
     }
+
+    // Colorful celebration particles dropping top-to-bottom right after the gate ending animation
+    startCelebrationParticles();
   }
 
   async function handlePinSubmit(e) {
@@ -3032,6 +3274,11 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
       $("btn-pin-toggle").textContent = show ? "Hide" : "Show";
     });
     $("btn-lock-app").addEventListener("click", handleLockApp);
+    if ($("btn-launch-sound")) {
+      $("btn-launch-sound").addEventListener("click", () => {
+        playBismillahSound();
+      });
+    }
 
     setupTabs();
 
@@ -3214,7 +3461,8 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
         const activePanel = document.querySelector(".tab-panel.active")?.id;
         if (activePanel === "tab-circulation") openScanner("loan");
         else if (activePanel === "tab-checkup") openScanner("checkup");
-        else openScanner("bookNumber");
+        else if (activePanel === "tab-entry") openScanner("bookNumber");
+        else openScanner("catalog");
       }
     });
 
@@ -3295,10 +3543,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
 
     // Dashboard Showcase & Quick Actions
     $("btn-focus-entry").addEventListener("click", () => {
-      const formEl = $("book-form");
-      if (formEl && window.innerWidth <= 1240) {
-        formEl.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
+      document.querySelector('.nav-tab[data-tab="entry"]').click();
       $("book-title").focus();
     });
     $("btn-mobile-tools").addEventListener("click", () => {
@@ -3438,7 +3683,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
   }
 
   function applyTheme(themeName, notify = false) {
-    const theme = VALID_THEMES.includes(themeName) ? themeName : "violet";
+    const theme = VALID_THEMES.includes(themeName) ? themeName : "british-library";
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem(THEME_STORAGE_KEY, theme);
     const sel = $("theme-select");
@@ -3451,7 +3696,7 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
 
   function loadTheme() {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    applyTheme(saved || "violet", false);
+    applyTheme(saved || "british-library", false);
   }
 
   // ---------- Init ----------
@@ -3465,8 +3710,15 @@ create policy "Allow delete book covers" on storage.objects for delete to anon, 
     resetBookForm();
     resetMemberForm();
 
+    const params = new URLSearchParams(window.location.search);
+    const previewSec = Number(params.get("previewLaunch") || 0);
+    if (previewSec > 0 && previewSec <= 30) {
+      requestedGateDurationMs = Math.round(previewSec * 1000);
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+
     if (hasValidPinSession()) {
-      await enterDashboard({ animateLaunch: false });
+      await enterDashboard({ animateLaunch: previewSec > 0 });
     } else {
       showLockScreen();
     }
